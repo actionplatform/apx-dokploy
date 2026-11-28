@@ -151,3 +151,11 @@ class CheckConnectionTest(unittest.TestCase):
 
             self.assertEqual(got.status, "connected")
             self.assertIn("warning", got.facts, url)
+
+
+class GenerateKeyTest(unittest.TestCase):
+    def test_the_key_option_links_to_the_page_of_the_url_in_the_form(self):
+        key = next(o for o in DokployPlugin.options if o.key == "api_key")
+
+        self.assertEqual(key.action_label, "Generate key in Dokploy")
+        self.assertEqual(key.action_url, "{url}/dashboard/settings/profile")
