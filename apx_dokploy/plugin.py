@@ -2,13 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Optional
 
-from action_platform.abc import AccessProvider, Option, Plugin, Surface
+from action_platform.abc import (
+    AccessProvider,
+    ConnectionCheck,
+    Option,
+    Options,
+    Plugin,
+    Surface,
+)
 from action_platform.core.service_access import AccessError
 
-from apx_dokploy import cli
+from apx_dokploy import cli, connection
 from apx_dokploy.access import DokployAccess
 from apx_dokploy.client import Dokploy
 from apx_dokploy.tools import register_tools
@@ -79,3 +87,8 @@ class DokployPlugin(Plugin):
             raise AccessError("dokploy: set the api_key option to manage access")
 
         return DokployAccess(Dokploy(url, key))
+
+    def check_connection(
+        self, options: Options, identity: Callable[[str], str] | None = None
+    ) -> ConnectionCheck:
+        return connection.check(options)
