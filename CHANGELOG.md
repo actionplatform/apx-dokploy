@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.0 — 2026-11-28
+
+### Features
+- **connection:** `check_connection` calls the instance with the organization's saved url and key: connected with the version and project count, unauthorized on 401 or 403, error when unreachable, and a warning for plain http or an IP with a port (#37)
+- **options:** the `api_key` option has a "Generate key in Dokploy" action that opens the API keys page of the url typed in the form (#39)
+
 ## v0.6.0 — 2026-11-24
 
 ### Features
