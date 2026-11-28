@@ -82,3 +82,72 @@ class PluginTest(unittest.TestCase):
 
         self.assertEqual(kinds["api_key"], "secret")
         self.assertEqual(kinds["url"], "url")
+
+
+class CheckConnectionTest(unittest.TestCase):
+    def check(self, values, key="good", fake=None):
+        from action_platform.plugins.options import Options
+
+        class Stored(Options):
+            slug = "dokploy"
+
+            def get(self, key, default=None):
+                return values.get(key, default)
+
+            def set(self, key, value):
+                pass
+
+            def delete(self, key):
+                pass
+
+            def all(self):
+                return values
+
+        from apx_dokploy import connection
+        from tests.fake import FakeApi
+
+        fake = fake or FakeDokploy()
+        fake.project_create({"name": "api"})
+
+        with mock.patch.object(connection, "Dokploy", lambda url, k: FakeApi(fake, k)):
+            return DokployPlugin().check_connection(Stored(), None)
+
+    def test_nothing_saved_is_not_configured(self):
+        self.assertEqual(self.check({}).status, "not_configured")
+        self.assertEqual(self.check({"url": "https://d.test"}).status, "not_configured")
+
+    def test_a_key_the_instance_accepts_reports_version_and_projects(self):
+        got = self.check({"url": "https://d.test", "api_key": "good"})
+
+        self.assertEqual(got.status, "connected")
+        self.assertEqual(got.facts["projects"], "1")
+        self.assertEqual(got.facts["version"], "v0.26.1")
+        self.assertNotIn("warning", got.facts)
+
+    def test_a_key_the_instance_refuses_is_unauthorized(self):
+        got = self.check({"url": "https://d.test", "api_key": "bad"})
+
+        self.assertEqual(got.status, "unauthorized")
+        self.assertIn("401", got.detail)
+
+    def test_an_unreachable_instance_is_an_error(self):
+        from action_platform.core.exception import DeployError
+
+        from apx_dokploy import connection
+
+        class Down:
+            def get(self, *a, **k):
+                raise DeployError("dokploy unreachable at https://d.test")
+
+        with mock.patch.object(connection, "Dokploy", lambda u, k: Down()):
+            got = connection.check({"url": "https://d.test", "api_key": "k"})
+
+        self.assertEqual(got.status, "error")
+        self.assertIn("unreachable", got.detail)
+
+    def test_plain_http_and_a_bare_ip_with_a_port_carry_a_warning(self):
+        for url in ("http://dokploy.example.com", "https://177.7.40.226:3000"):
+            got = self.check({"url": url, "api_key": "good"})
+
+            self.assertEqual(got.status, "connected")
+            self.assertIn("warning", got.facts, url)

@@ -30,6 +30,9 @@ class FakeDokploy:
 
         return getattr(self, procedure.replace(".", "_"))(body or query)
 
+    def settings_getDokployVersion(self, _: dict) -> str:
+        return "v0.26.1"
+
     def project_all(self, _: dict) -> list:
         """What Dokploy's project.all returns: an environment's applications carry applicationId, name and applicationStatus only."""
         keep = ("applicationId", "name", "applicationStatus")
