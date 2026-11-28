@@ -48,6 +48,8 @@ class DokployPlugin(Plugin):
             "secret",
             help="Generated under Settings > API Keys in Dokploy. Deploys, creates and deletes applications on your behalf; never written to a repository.",
             required=True,
+            action_label="Generate key in Dokploy",
+            action_url="{url}/dashboard/settings/profile",
         ),
         Option(
             "registry_username",
