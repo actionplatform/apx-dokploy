@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from action_platform.core.exception import DeployError
-from action_platform.logging import emit
+from action_platform.runtime.logging import emit
 
 from apx_dokploy.abc import Api, Domains, Record
 from apx_dokploy.spec import Spec
