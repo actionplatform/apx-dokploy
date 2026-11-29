@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.2 — 2026-11-29
+
+### Bug Fixes
+- **spec:** the Dokploy project and application are named after `[project] name` in platform.toml, read through `ctx.files` when the context has it, else after the app the platform deploys (`AP_APP`); never after the repository's directory, which on the platform is a temporary checkout. With neither, and no `project` and `application` options, the deploy is refused (#47)
+
 ## v0.7.1 — 2026-11-28
 
 ### Documentation
