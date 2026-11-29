@@ -1,6 +1,35 @@
-# apx-dokploy
+<p align="center">
+  <img src="https://raw.githubusercontent.com/actionplatform/action-platform/master/docs/assets/icon.svg" alt="Action Platform" width="120">
+</p>
 
-[Dokploy](https://dokploy.com) for [Action Platform](https://github.com/actionplatform/action-platform): the `dokploy` deploy target, its overlay, readiness checks, and tools that read what runs on the instance. `apx-` is the prefix every Action Platform extension carries.
+<h1 align="center">apx-dokploy</h1>
+
+<p align="center">
+  <strong>Deploy to Dokploy from Action Platform: every deployment is a release tag.</strong>
+</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/apx-dokploy/"><img alt="PyPI" src="https://img.shields.io/pypi/v/apx-dokploy?style=flat-square&logo=pypi&logoColor=white&color=2ea44f"></a>
+  <a href="https://github.com/actionplatform/apx-dokploy/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/actionplatform/apx-dokploy?style=flat-square&logo=github&color=2ea44f"></a>
+  <a href="https://github.com/actionplatform/apx-dokploy/actions/workflows/code-quality.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/actionplatform/apx-dokploy/code-quality.yml?branch=master&style=flat-square&label=ci"></a>
+  <a href="https://github.com/actionplatform/apx-dokploy/blob/master/LICENSE"><img alt="License" src="https://img.shields.io/pypi/l/apx-dokploy?style=flat-square&color=blue"></a>
+  <img alt="Python" src="https://img.shields.io/badge/python-%E2%89%A53.11-3776ab?style=flat-square&logo=python&logoColor=white">
+</p>
+
+---
+
+Self-hosting on [Dokploy](https://dokploy.com) usually ends in a build running on the server, or a "latest" image nobody can trace to a release. **apx-dokploy** is the [Action Platform](https://github.com/actionplatform/action-platform) plugin that keeps the build out of it: the overlay's workflow publishes `ghcr.io/<owner>/<repo>:<version>` on every published release, and the `dokploy` deploy target tells Dokploy which tag to run and waits for the deployment to end. `apx-` is the prefix every Action Platform extension carries.
+
+## What you get
+
+- **The `dokploy` deploy target.** `deploy`, `rollback`, `diagnose` and `delete`; the build never runs on the platform or on Dokploy, every deployment references a release, and rolling back is pointing at the previous tag.
+- **One overlay for every language** of the official `web/*` templates: `Dockerfile`, `.dockerignore`, `docker-compose.yml`, the image workflow and `DEPLOY.md`.
+- **Provisioning.** Dokploy project, environment and application are created on the first deploy, the domain included when `[deploy.domains]` names one.
+- **Readiness before the deploy.** Settings, image published at the registry, API key and application state, run by the platform after every release.
+- **Access management.** Members, roles and project access of the instance's organization through the platform's service access.
+- **Read tools.** `dokploy_projects`, `dokploy_applications` and `dokploy_deployments` for MCP, and `action-platform dokploy projects|applications|deployments` for the terminal.
+
+## Install
 
 ```bash
 action-platform plugin install dokploy
@@ -106,3 +135,15 @@ Tests never reach the network: `tests/fake.py` is a Dokploy in memory.
 | `checks.py` | `Readiness`: settings, image, API key, application state |
 | `settings.py` | where a value comes from: argument, job env, process env, options file |
 | `tools.py`, `cli.py` | read-only views for MCP and the terminal |
+
+## How it fits in Action Platform
+
+[Action Platform](https://github.com/actionplatform/action-platform) turns scaffold, CI, versioning and deploy into one set of verbs — `init`, `release`, `readiness`, `deploy`, `rollback`, `diagnose` — on a CLI, a web app and an MCP server. Everything cloud-specific is a plugin: this one is the `dokploy` deploy target behind the core's verbs, and its readiness checks run after every release. It is listed in [plugins-index](https://github.com/actionplatform/plugins-index); [apx-example](https://github.com/actionplatform/apx-example) is the template for writing another one.
+
+## Contributing
+
+Git-flow branches (`<kind>/<issue>-slug`), Conventional Commits and one pull request per change, as in the [main repository's guide](https://github.com/actionplatform/action-platform/blob/master/CONTRIBUTING.md). Rules for contributors and agents are in [`AGENTS.md`](AGENTS.md); see [Development](#development) for the test setup.
+
+## License
+
+Apache 2.0 — see [LICENSE](LICENSE).
