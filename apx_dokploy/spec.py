@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from action_platform.core.context import Context
+from action_platform.core.exception import DeployError
 
 from apx_dokploy.settings import setting
+
+MANIFEST = "platform.toml"
 
 
 @dataclass(frozen=True)
@@ -47,9 +51,8 @@ class Spec:
 
     @classmethod
     def of(cls, ctx: Context, options: Options) -> Spec:
-        manifest = _manifest(ctx.repo_root)
-        name = str(manifest.get("project", {}).get("name") or ctx.repo_root.name)
-        name = name.lower().replace(" ", "-")
+        manifest = _manifest(ctx)
+        name = _name(ctx, manifest, options)
         repo = str(manifest.get("source_host", {}).get("repo") or "")
         image = options.image or (f"ghcr.io/{repo.lower()}" if repo else None)
 
@@ -91,7 +94,31 @@ class Spec:
         return self.domains.get(self.stage)
 
 
-def _manifest(root: Path) -> dict[str, Any]:
-    path = root / "platform.toml"
+def _manifest(ctx: Context) -> dict[str, Any]:
+    """platform.toml through `ctx.files` when the context has it, else from `ctx.repo_root` (action-platform before it)."""
+    files = getattr(ctx, "files", None)
 
-    return tomllib.loads(path.read_text()) if path.exists() else {}
+    if files is not None:
+        text = files.read_text(MANIFEST)
+    else:
+        path = Path(ctx.repo_root) / MANIFEST
+        text = path.read_text(encoding="utf-8") if path.is_file() else None
+
+    return tomllib.loads(text) if text else {}
+
+
+def _name(ctx: Context, manifest: dict[str, Any], options: Options) -> str:
+    """`[project] name`, else the app the platform deploys (`AP_APP` = `<org>/<project>/<app>`); never a directory's name, which on the platform is a temporary one."""
+    app = str(ctx.env.get("AP_APP") or os.environ.get("AP_APP") or "")
+    found = manifest.get("project", {}).get("name") or app.strip("/").rpartition("/")[2]
+
+    if found:
+        return str(found).strip().lower().replace(" ", "-")
+
+    if options.project and options.application:
+        return options.application
+
+    raise DeployError(
+        "no name for the Dokploy project and application: set [project] name in platform.toml, "
+        "or the target's project and application options"
+    )
