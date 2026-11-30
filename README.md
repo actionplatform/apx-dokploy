@@ -40,6 +40,8 @@ action-platform deploy                          # point Dokploy at <image>:<vers
 action-platform diagnose
 ```
 
+The variables are for a machine. On the hosted platform the plugin reads the organization's options only — never the worker's variables nor an options file.
+
 ## How it works
 
 The build never runs on the platform or on Dokploy. The overlay's workflow publishes `ghcr.io/<owner>/<repo>:<version>` on every published release; the target tells Dokploy which tag to run and waits for the deployment to end. Every deployment therefore references a release, and rolling back is pointing at the previous tag.

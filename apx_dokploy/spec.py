@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +9,7 @@ from typing import Any
 
 from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
+from action_platform.plugins import machine_env
 
 from apx_dokploy.settings import setting
 
@@ -109,7 +109,7 @@ def _manifest(ctx: Context) -> dict[str, Any]:
 
 def _name(ctx: Context, manifest: dict[str, Any], options: Options) -> str:
     """`[project] name`, else the app the platform deploys (`AP_APP` = `<org>/<project>/<app>`); never a directory's name, which on the platform is a temporary one."""
-    app = str(ctx.env.get("AP_APP") or os.environ.get("AP_APP") or "")
+    app = str(ctx.env.get("AP_APP") or machine_env().get("AP_APP") or "")
     found = manifest.get("project", {}).get("name") or app.strip("/").rpartition("/")[2]
 
     if found:
