@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.8.0 — 2026-11-30
+
+### Bug Fixes
+- **settings:** read only the organization's options on the hosted platform (#55)
+- import logging from action_platform.runtime.logging
+
+### Chores
+- **release:** 0.7.3 (#53)
+
 ## v0.7.3 — 2026-11-29
 
 ### Bug Fixes
