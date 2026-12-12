@@ -87,7 +87,7 @@ def deployments_of(api: Any, application_id: str, limit: int = 10) -> list[Deplo
 def register_tools(mcp: Any, options: Any) -> None:
     @mcp.tool(annotations=READ_ONLY)
     def projects() -> list[Project]:
-        """Dokploy projects and the environments each one holds — a project per repository, an environment per scope."""
+        """Dokploy projects and the environments each one holds — a project per platform project, an environment per scope."""
         return projects_of(connect(options))
 
     @mcp.tool(annotations=READ_ONLY)
