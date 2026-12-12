@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.0 — 2026-12-12
+
+### Features
+- **provision:** follow the platform project > app > scope hierarchy (#58) (#59)
+
+### CI
+- meet Dokploy strong password policy in live sign-up (#60) (#61)
+
 ## v0.8.0 — 2026-11-30
 
 ### Bug Fixes
