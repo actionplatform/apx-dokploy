@@ -60,7 +60,33 @@ class NameTest(unittest.TestCase):
     def test_without_a_project_name_the_app_the_platform_deploys_names_it(self):
         spec = Spec.of(self.ctx({"platform.toml": ""}, app="acme/web/api"), Options())
 
+        self.assertEqual((spec.project, spec.application), ("web", "api"))
+
+    def test_the_manifest_name_stays_the_old_location(self):
+        spec = Spec.of(
+            self.ctx(
+                {"platform.toml": '[project]\nname = "shop"\n'}, app="acme/web/api"
+            ),
+            Options(),
+        )
+
+        self.assertEqual(spec.project, "web")
+        self.assertEqual([str(p) for p in spec.locations], ["web/prod", "shop/prod"])
+
+    def test_a_malformed_app_path_falls_back_to_the_name(self):
+        spec = Spec.of(self.ctx({"platform.toml": ""}, app="api"), Options())
+
         self.assertEqual((spec.project, spec.application), ("api", "api"))
+        self.assertEqual([str(p) for p in spec.locations], ["api/prod"])
+
+    def test_environments_map_a_scope(self):
+        spec = Spec.of(
+            self.ctx({"platform.toml": ""}, app="acme/web/api"),
+            Options(environments={"prod": "production"}),
+        )
+
+        self.assertEqual(spec.environment, "production")
+        self.assertEqual(spec.stage, "prod")
 
     def test_a_directory_name_never_names_it(self):
         with self.assertRaisesRegex(DeployError, r"\[project\] name"):

@@ -49,12 +49,12 @@ The build never runs on the platform or on Dokploy. The overlay's workflow publi
 | | |
 |---|---|
 | Overlay | `Dockerfile` (two stages on the [images-base](https://github.com/actionplatform/images-base) build and runtime images, `ap-build package`, port 8000), `.dockerignore`, `docker-compose.yml` for a machine, `.github/workflows/docker-publish.yml` (GitHub CI only), `DEPLOY.md`. One overlay for every language of the official `web/*` templates |
-| Mapping | Dokploy project = `[project] name`; environment = the scope (`dev`, `prod`); application = `<name>-<scope>`. `create` and the first `deploy` provision what is missing, the domain included when `[deploy.domains]` names one |
+| Mapping | Dokploy project = the platform project the app belongs to; environment = the scope (`dev`, `prod`), or its name under `[deploy.environments]`; application = the app (`[project] name`), one per scope. Apps of one platform project share one Dokploy project. `[deploy] project` and `[deploy] application` override. `create` and the first `deploy` provision what is missing, the domain included when `[deploy.domains]` names one. See [Mapping](#mapping) |
 | Readiness | `dokploy.settings` (url, key, image known), `image.published` (a manifest HEAD at the registry, following the bearer challenge), `dokploy.credentials` (the key opens `project.all`), `dokploy.application` (exists, not mid-deployment). The platform runs it after every release and refuses a blocked deploy |
 | Deploy | `application.saveDockerProvider` with `<image>:<version>`, `application.deploy` titled `v<version>`, then `application.one` until `done` or `error` (15 minutes at most). Every step reaches the platform's run log |
 | Rollback | the previous `done` deployment titled `v<version>` in the history, or the version asked for, deployed again |
 | Diagnose | status, image, version and url of the scope's application |
-| Delete | `application.delete` of the scope's application |
+| Delete | `application.delete` of the scope's application; its environment and project once nothing else runs there |
 | Tools | `dokploy_projects`, `dokploy_applications`, `dokploy_deployments` |
 | Commands | `action-platform dokploy projects\|applications\|deployments` |
 | Access | members, roles and project access of the instance's organization, managed through the platform's [service access](https://github.com/actionplatform/action-platform/blob/master/docs/concept_service_access.md) (see [Access](#access)) |
@@ -68,7 +68,7 @@ The build never runs on the platform or on Dokploy. The overlay's workflow publi
 target = "dokploy"
 # url = "https://dokploy.example.com"    # overrides the plugin option
 # image = "ghcr.io/acme/shop"            # default: ghcr.io/<[source_host] repo>
-# project = "shop"                       # default: [project] name
+# project = "shop"                       # default: the platform project of the app
 # application = "shop"                   # default: [project] name
 # port = 8000
 # health = "/health"                    # checked after the deploy; "" skips it
@@ -76,6 +76,9 @@ target = "dokploy"
 [deploy.domains]
 prod = "shop.example.com"
 dev = "shop-dev.example.com"
+
+[deploy.environments]                    # scope -> Dokploy environment name;
+prod = "production"                      # a scope without an entry keeps its own name
 
 [deploy.env]                             # set on the application before each deploy,
 LOG_LEVEL = "info"                       # over what it already has
@@ -89,7 +92,24 @@ Plugin options (Plugins → Dokploy → Configure on the platform; on a machine,
 | `api_key` | `DOKPLOY_API_KEY` | Settings → API Keys in Dokploy. Never in `platform.toml` |
 | `registry_username`, `registry_password` | `AP_DOKPLOY_REGISTRY_*` | only for a private image; a GitHub token with `read:packages` for ghcr.io |
 
-A deploy job carries the options as `AP_DOKPLOY_<KEY>`.
+A deploy job carries the options as `AP_DOKPLOY_<KEY>`. None of them names the Dokploy project: it comes from the platform project of the app, which the job receives as `AP_APP=<org>/<project>/<app>`.
+
+## Mapping
+
+| Dokploy | Default | Override |
+|---|---|---|
+| project | the platform project of the app (the middle part of `AP_APP`) | `[deploy] project` |
+| environment | the scope name | `[deploy.environments]`: `<scope> = "<Dokploy environment>"` |
+| application | the app, `[project] name` of its `platform.toml` | `[deploy] application` |
+
+- Apps of the same platform project land in the same Dokploy project, each with its own application per scope.
+- A scope without an entry in `[deploy.environments]` keeps its own name. A missing project or environment is created on the first deploy.
+- Run from a machine without `AP_APP` (no platform job), the project falls back to `[project] name`, as before.
+- Every lookup resolves the same place: `create`, `deploy`, `rollback`, `diagnose`, `delete` and the `dokploy.application` check. `dokploy_projects`, `dokploy_applications` and `dokploy_deployments` list what the instance holds and take names or ids as arguments.
+
+### Apps provisioned before this mapping
+
+Earlier versions put the application under a Dokploy project named after `[project] name` (or `[deploy] project`), in an environment named after the scope. Provisioning looks in the new place first and in that old place second, and uses the application where it finds it. It never moves, renames or deletes an application that exists in the old place: an existing app keeps deploying where it is, and `diagnose` and the `dokploy.application` check report that place. A scope whose application exists in neither place is created in the new one. To move an app to the new project, delete the old application in Dokploy and deploy again.
 
 ## Access
 
@@ -126,11 +146,11 @@ Tests never reach the network: `tests/fake.py` is a Dokploy in memory.
 | Module | Responsibility (ABC in `abc.py`) |
 |---|---|
 | `target.py` | `DokployTarget`: the core's `DeployTarget` contract, composing the parts below |
-| `spec.py` | `Spec`: options, `platform.toml` and settings resolved once per call |
+| `spec.py` | `Spec`: options, `platform.toml`, settings and the places an application may live, resolved once per call |
 | `client.py` | `Api`: the Dokploy REST API |
 | `access.py` | `DokployAccess`: the access provider (members, roles, project access) |
 | `registry.py` | `Registry`: whether an image tag was published |
-| `provision.py` | `Provisioner`: project → environment (scope) → application |
+| `provision.py` | `Provisioner`: project → environment (scope) → application, found in the new place or the old one |
 | `domains.py` | `Domains`: the scope's domain, or one Dokploy generates |
 | `deployments.py` | `Deployments`: point at the tag, deploy, wait, previous version |
 | `health.py` | `Health`: the app answers its health route after the deploy |

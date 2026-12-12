@@ -4,7 +4,7 @@
     target = "dokploy"
     url = "https://dokploy.example.com"     # or the plugin option / AP_DOKPLOY_URL
     image = "ghcr.io/acme/shop"             # default: ghcr.io/<[source_host] repo>
-    project = "shop"                        # Dokploy project; default: [project] name
+    project = "shop"                        # Dokploy project; default: the platform project of the app
     application = "shop"                    # Dokploy application; default: [project] name
     port = 8000                             # what the container listens on
     health = "/health"                      # checked after the deploy; "" skips it
@@ -16,8 +16,11 @@
     prod = "shop.example.com"               # <app>.<server ip>.traefik.me (plain HTTP)
     dev = "shop-dev.example.com"
 
-One Dokploy project per repository, one Dokploy environment per scope (`ctx.stage`),
-one application inside it; `create` provisions what is missing. The API key never
+    [deploy.environments]                   # optional: scope -> Dokploy environment name
+    prod = "production"                     # a scope without an entry keeps its own name
+
+One Dokploy project per platform project, one Dokploy environment per scope (`ctx.stage`),
+one application per app inside it; `create` provisions what is missing. The API key never
 touches platform.toml: it is the plugin's `api_key` option (`AP_DOKPLOY_API_KEY` on
 a deploy job) or `DOKPLOY_API_KEY` on a machine.
 """
@@ -76,6 +79,7 @@ class DokployTarget(DeployTarget):
         application: str | None = None,
         port: int = 8000,
         domains: dict[str, str] | None = None,
+        environments: dict[str, str] | None = None,
         registry_username: str | None = None,
         registry_password: str | None = None,
         health: str = "/health",
@@ -90,6 +94,7 @@ class DokployTarget(DeployTarget):
             application=application,
             port=int(port),
             domains=dict(domains or {}),
+            environments={str(k): str(v) for k, v in (environments or {}).items()},
             registry_username=registry_username,
             registry_password=registry_password,
             health=health,
@@ -168,7 +173,7 @@ class DokployTarget(DeployTarget):
 
         for extra in parts.provisioner.duplicates(spec):
             emit(
-                f"dokploy: {spec.label} also holds application {extra['applicationId']}; "
+                f"dokploy: {parts.provisioner.locate(spec)}/{spec.application} also holds application {extra['applicationId']}; "
                 f"deploying {app['applicationId']}, delete the other in Dokploy"
             )
 
@@ -231,6 +236,7 @@ class DokployTarget(DeployTarget):
         try:
             parts = self.parts(spec)
             app = parts.provisioner.find(spec)
+            where = parts.provisioner.locate(spec)
         except DeployError as e:
             return Diagnosis(
                 ok=False,
@@ -254,8 +260,8 @@ class DokployTarget(DeployTarget):
             details={
                 "application": app["appName"],
                 "image": image,
-                "project": spec.project,
-                "environment": spec.stage,
+                "project": where.project,
+                "environment": where.environment,
             },
         )
 

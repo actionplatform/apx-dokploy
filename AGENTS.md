@@ -8,7 +8,7 @@ Rules an AI agent (or a new contributor) follows in this repository.
 
 ## How a deploy works
 
-The CI publishes `<image>:<version>` on every release (`docker-publish.yml` from the overlay). The target never builds: it points the Dokploy application at that tag (`application.saveDockerProvider`), asks for a deploy (`application.deploy`) and follows `applicationStatus` to `done` or `error`. One Dokploy project per repository, one environment per scope, one application per environment. The API key is a plugin option, never a file in a repository.
+The CI publishes `<image>:<version>` on every release (`docker-publish.yml` from the overlay). The target never builds: it points the Dokploy application at that tag (`application.saveDockerProvider`), asks for a deploy (`application.deploy`) and follows `applicationStatus` to `done` or `error`. One Dokploy project per platform project (`AP_APP`, or `[deploy] project`), one environment per scope (`[deploy.environments]`), one application per app; an application provisioned under the old project name is found there, never moved. The API key is a plugin option, never a file in a repository.
 
 ## Code
 

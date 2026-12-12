@@ -5,9 +5,9 @@ Overlay `cloud/dokploy`. The CI builds the image on every release and Dokploy pu
 | | |
 |---|---|
 | Image | `ghcr.io/{{ cookiecutter.github_owner }}/{{ cookiecutter.project_slug }}:<version>` — `.github/workflows/docker-publish.yml`, on every published release |
-| Dokploy project | `{{ cookiecutter.project_slug }}` |
-| Dokploy environment | one per scope: `dev`, `prod` |
-| Application | `{{ cookiecutter.project_slug }}-<scope>`, listens on port 8000 |
+| Dokploy project | the platform project of the app; `[deploy] project` overrides |
+| Dokploy environment | one per scope: `dev`, `prod`; `[deploy.environments]` maps a scope to another name |
+| Application | `{{ cookiecutter.project_slug }}`, one per scope, listens on port 8000 |
 
 ## Set up once
 

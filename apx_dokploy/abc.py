@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from action_platform.core.context import Check
 
-    from apx_dokploy.spec import Spec
+    from apx_dokploy.spec import Location, Spec
 
 Record = dict[str, Any]
 
@@ -37,11 +37,15 @@ class Registry(ABC):
 
 
 class Provisioner(ABC):
-    """The project, the scope's environment and the application inside it."""
+    """The project, the scope's environment and the application inside it; an application that exists under an earlier mapping is found there, never moved."""
 
     @abstractmethod
     def find(self, spec: Spec) -> Record | None:
         """The application of the scope, or None when any level is missing."""
+
+    @abstractmethod
+    def locate(self, spec: Spec) -> Location:
+        """Where the scope's application lives, or where it would be created."""
 
     @abstractmethod
     def ensure(self, spec: Spec) -> Record:

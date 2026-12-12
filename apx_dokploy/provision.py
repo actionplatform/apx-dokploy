@@ -1,4 +1,4 @@
-"""One Dokploy project per repository, one environment per scope, one application inside it — found, or created when missing."""
+"""One Dokploy project per platform project, one environment per scope, one application per app — found where it already lives, or created when missing."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import re
 from action_platform.runtime.logging import emit
 
 from apx_dokploy.abc import Api, Provisioner, Record
-from apx_dokploy.spec import Spec
+from apx_dokploy.spec import Location, Spec
 
 
 class DokployProvisioner(Provisioner):
@@ -22,95 +22,108 @@ class DokployProvisioner(Provisioner):
     def duplicates(self, spec: Spec) -> list[Record]:
         return self._matches(spec)[1:]
 
+    def locate(self, spec: Spec) -> Location:
+        """The first place of `spec.locations` that holds the application, else where it is created."""
+        for place in spec.locations:
+            if self._applications(self._environment(self._project(place), place), spec):
+                return place
+
+        return spec.location
+
     def ensure(self, spec: Spec) -> Record:
-        project = self._project(spec)
+        found = self._matches(spec)
+
+        if found:
+            return self._full(found[0])
+
+        place = spec.location
+        project = self._project(place)
 
         if project is None:
             created = self.api.post(
                 "project.create",
-                {"name": spec.project, "description": "Managed by Action Platform"},
+                {"name": place.project, "description": "Managed by Action Platform"},
             )
-            emit(f"dokploy: created project {spec.project}")
-            project = self._project(spec) or created
+            emit(f"dokploy: created project {place.project}")
+            project = self._project(place) or created
 
-        environment = self._environment(project, spec)
+        environment = self._environment(project, place)
 
         if environment is None:
             environment = self.api.post(
                 "environment.create",
                 {
-                    "name": spec.stage,
+                    "name": place.environment,
                     "projectId": project["projectId"],
                     "description": f"Scope {spec.stage}",
                 },
             )
-            emit(f"dokploy: created environment {spec.stage}")
+            emit(f"dokploy: created environment {place.environment}")
 
-        found = self._applications(environment, spec)
-        app = self._full(found[0]) if found else None
-
-        if app is None:
-            app = self.api.post(
-                "application.create",
-                {
-                    "name": spec.application,
-                    "appName": spec.app_name,
-                    "environmentId": environment["environmentId"],
-                    "description": "Managed by Action Platform",
-                },
-            )
-            emit(f"dokploy: created application {spec.app_name}")
+        app = self.api.post(
+            "application.create",
+            {
+                "name": spec.application,
+                "appName": spec.app_name,
+                "environmentId": environment["environmentId"],
+                "description": "Managed by Action Platform",
+            },
+        )
+        emit(f"dokploy: created application {spec.app_name}")
 
         return app
 
     def remove(self, spec: Spec) -> list[str]:
         """Every application of the scope; its environment once nothing else runs there (Dokploy's default one stays); the project once none of its environments holds a service."""
         gone = []
+        place = self.locate(spec)
 
         for app in self._matches(spec):
             self.api.post("application.delete", {"applicationId": app["applicationId"]})
             gone.append(f"application {app['applicationId']}")
 
-        project = self._project(spec)
-        environment = self._environment(project, spec) if project else None
+        project = self._project(place)
+        environment = self._environment(project, place)
 
         if environment and not environment.get("isDefault") and _empty(environment):
             self.api.post(
                 "environment.remove", {"environmentId": environment["environmentId"]}
             )
-            gone.append(f"environment {spec.stage}")
-            project = self._project(spec)
+            gone.append(f"environment {place.environment}")
+            project = self._project(place)
 
         if project and all(_empty(e) for e in project.get("environments") or []):
             self.api.post("project.remove", {"projectId": project["projectId"]})
-            gone.append(f"project {spec.project}")
+            gone.append(f"project {place.project}")
 
         return gone
 
-    def _project(self, spec: Spec) -> Record | None:
+    def _project(self, place: Location) -> Record | None:
         for project in self.api.get("project.all") or []:
-            if project.get("name") == spec.project:
+            if project.get("name") == place.project:
                 return project
 
         return None
 
     @staticmethod
-    def _environment(project: Record, spec: Spec) -> Record | None:
-        for environment in project.get("environments") or []:
-            if environment.get("name") == spec.stage:
+    def _environment(project: Record | None, place: Location) -> Record | None:
+        for environment in (project or {}).get("environments") or []:
+            if environment.get("name") == place.environment:
                 return environment
 
         return None
 
     def _matches(self, spec: Spec) -> list[Record]:
-        project = self._project(spec)
-        environment = self._environment(project, spec) if project else None
+        place = self.locate(spec)
 
-        return self._applications(environment, spec) if environment else []
+        return self._applications(self._environment(self._project(place), place), spec)
 
     @staticmethod
-    def _applications(environment: Record, spec: Spec) -> list[Record]:
+    def _applications(environment: Record | None, spec: Spec) -> list[Record]:
         """The environment is the scope, so the application is the one named after it. `project.all` lists applications with `applicationId`, `name` and `applicationStatus` only; `appName` — which Dokploy suffixes (`shop-prod` becomes `shop-prod-x1y2z3`) — is matched when a response carries it."""
+        if environment is None:
+            return []
+
         app_name = re.compile(rf"{re.escape(spec.app_name)}(-[a-z0-9]{{6}})?")
 
         return [
@@ -120,10 +133,7 @@ class DokployProvisioner(Provisioner):
             or app_name.fullmatch(str(app.get("appName") or ""))
         ]
 
-    def _full(self, found: Record | None) -> Record | None:
-        if found is None:
-            return None
-
+    def _full(self, found: Record) -> Record:
         return self.api.get("application.one", applicationId=found["applicationId"])
 
 
