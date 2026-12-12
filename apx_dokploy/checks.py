@@ -106,12 +106,13 @@ class ApplicationCheck(Readiness):
 
     def run(self, spec: Spec) -> Check:
         app = self.provisioner.find(spec)
+        label = f"{self.provisioner.locate(spec)}/{spec.application}"
 
         if app is None:
             return Check(
                 self.id,
                 True,
-                f"{spec.label} does not exist yet; the deploy creates it",
+                f"{label} does not exist yet; the deploy creates it",
                 severity="warning",
             )
 
@@ -124,7 +125,7 @@ class ApplicationCheck(Readiness):
             return Check(
                 self.id,
                 True,
-                f"{spec.label} has {len(extra) + 1} applications; the deploy uses {app['applicationId']}",
+                f"{label} has {len(extra) + 1} applications; the deploy uses {app['applicationId']}",
                 severity="warning",
                 fix=f"delete the others in Dokploy: {ids}",
             )
@@ -133,8 +134,8 @@ class ApplicationCheck(Readiness):
             return Check(
                 self.id,
                 False,
-                f"{spec.label} is mid-deployment",
+                f"{label} is mid-deployment",
                 fix="wait for the running deployment to finish",
             )
 
-        return Check(self.id, True, f"{spec.label} is {status}")
+        return Check(self.id, True, f"{label} is {status}")

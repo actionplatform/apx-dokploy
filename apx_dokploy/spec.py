@@ -17,6 +17,17 @@ MANIFEST = "platform.toml"
 
 
 @dataclass(frozen=True)
+class Location:
+    """Where an application lives on Dokploy: a project and one of its environments."""
+
+    project: str
+    environment: str
+
+    def __str__(self) -> str:
+        return f"{self.project}/{self.environment}"
+
+
+@dataclass(frozen=True)
 class Options:
     """What `[deploy]` in platform.toml passes to the target."""
 
@@ -27,6 +38,7 @@ class Options:
     application: str | None = None
     port: int = 8000
     domains: dict[str, str] = field(default_factory=dict)
+    environments: dict[str, str] = field(default_factory=dict)
     registry_username: str | None = None
     registry_password: str | None = None
     health: str = "/health"
@@ -46,6 +58,8 @@ class Spec:
     domains: dict[str, str]
     registry_username: str | None
     registry_password: str | None
+    environment: str = ""
+    legacy: Location | None = None
     health: str = "/health"
     env: dict[str, str] = field(default_factory=dict)
 
@@ -53,16 +67,22 @@ class Spec:
     def of(cls, ctx: Context, options: Options) -> Spec:
         manifest = _manifest(ctx)
         name = _name(ctx, manifest, options)
+        stage = ctx.stage or "prod"
+        project = options.project or _platform_project(ctx) or name
+        home = options.project or name
+        environment = options.environments.get(stage) or stage
         repo = str(manifest.get("source_host", {}).get("repo") or "")
         image = options.image or (f"ghcr.io/{repo.lower()}" if repo else None)
 
         return cls(
-            stage=ctx.stage or "prod",
+            stage=stage,
             version=ctx.next_version,
             url=setting("url", options.url, ctx.env),
             api_key=setting("api_key", options.api_key, ctx.env),
             image=image,
-            project=options.project or name,
+            project=project,
+            environment=environment,
+            legacy=Location(home, stage),
             application=options.application or name,
             port=int(options.port),
             domains=dict(options.domains),
@@ -77,6 +97,20 @@ class Spec:
         )
 
     @property
+    def location(self) -> Location:
+        return Location(self.project, self.environment)
+
+    @property
+    def locations(self) -> list[Location]:
+        """Where the application may live: the mapped place first, then where an earlier version of this plugin provisioned it."""
+        found = [self.location]
+
+        if self.legacy is not None and self.legacy not in found:
+            found.append(self.legacy)
+
+        return found
+
+    @property
     def app_name(self) -> str:
         """The appName asked for; Dokploy stores it with a random suffix."""
         return f"{self.application}-{self.stage}"
@@ -84,10 +118,6 @@ class Spec:
     @property
     def reference(self) -> str:
         return f"{self.image}:{self.version}"
-
-    @property
-    def label(self) -> str:
-        return f"{self.project}/{self.stage}/{self.application}"
 
     @property
     def domain(self) -> str | None:
@@ -107,10 +137,26 @@ def _manifest(ctx: Context) -> dict[str, Any]:
     return tomllib.loads(text) if text else {}
 
 
-def _name(ctx: Context, manifest: dict[str, Any], options: Options) -> str:
-    """`[project] name`, else the app the platform deploys (`AP_APP` = `<org>/<project>/<app>`); never a directory's name, which on the platform is a temporary one."""
+def _app_path(ctx: Context) -> list[str]:
+    """`AP_APP` = `<org>/<project>/<app>`, as the platform hands it to a deploy job."""
     app = str(ctx.env.get("AP_APP") or machine_env().get("AP_APP") or "")
-    found = manifest.get("project", {}).get("name") or app.strip("/").rpartition("/")[2]
+
+    return [part for part in app.strip("/").split("/") if part]
+
+
+def _platform_project(ctx: Context) -> str | None:
+    path = _app_path(ctx)
+
+    if len(path) != 3:
+        return None
+
+    return path[1].strip().lower().replace(" ", "-") or None
+
+
+def _name(ctx: Context, manifest: dict[str, Any], options: Options) -> str:
+    """`[project] name`, else the app the platform deploys; never a directory's name, which on the platform is a temporary one."""
+    path = _app_path(ctx)
+    found = manifest.get("project", {}).get("name") or (path[-1] if path else "")
 
     if found:
         return str(found).strip().lower().replace(" ", "-")
