@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.1 — 2026-12-12
+
+### Bug Fixes
+- **overlay:** describe the image workflow only for the CI that gets it (#63) (#64)
+
 ## v0.9.0 — 2026-12-12
 
 ### Features
