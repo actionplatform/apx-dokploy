@@ -13,7 +13,7 @@ curl -fsS "$url/api/health" >/dev/null
 
 jar=$(mktemp)
 curl -fsS -c "$jar" -H 'content-type: application/json' -H "origin: $url" \
-  -d '{"email":"ci@actionplatform.io","password":"ci-password-123","name":"ci"}' \
+  -d '{"email":"ci@actionplatform.io","password":"Ci-Password-123!","name":"ci"}' \
   "$url/api/auth/sign-up/email" >/dev/null
 
 org=$(curl -fsS -b "$jar" -H "origin: $url" "$url/api/auth/organization/list" | python3 -c 'import json,sys;print(json.load(sys.stdin)[0]["id"])')
