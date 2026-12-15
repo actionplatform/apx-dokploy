@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.0 — 2026-12-15
+
+### Features
+- **readiness:** check the host can pull the image (#1926) (#69)
+- **deploy:** build from git with a source option (#1927) (#68)
+
+### Docs
+- **agents:** forbid AI references (#66) (#67)
+
 ## v0.9.1 — 2026-12-12
 
 ### Bug Fixes
