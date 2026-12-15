@@ -9,7 +9,7 @@ from action_platform.runtime.logging import emit
 
 from apx_dokploy.abc import Api, Deployments, Record
 from apx_dokploy.registry import host_of
-from apx_dokploy.spec import Spec
+from apx_dokploy.spec import Source, Spec
 
 POLL = 5
 WAIT = 900
@@ -22,18 +22,11 @@ class DokployDeployments(Deployments):
         self.api = api
 
     def start(self, app: Record, spec: Spec) -> None:
-        self.api.post(
-            "application.saveDockerProvider",
-            {
-                "applicationId": app["applicationId"],
-                "dockerImage": spec.reference,
-                "username": spec.registry_username,
-                "password": spec.registry_password,
-                "registryUrl": host_of(spec.image or "")
-                if spec.registry_username
-                else None,
-            },
-        )
+        if spec.source is None:
+            self._image(app, spec)
+        else:
+            self._git(app, spec.source)
+
         emit(f"dokploy: {app['appName']} <- {spec.reference}")
 
         if spec.env:
@@ -54,6 +47,45 @@ class DokployDeployments(Deployments):
                 "applicationId": app["applicationId"],
                 "title": f"v{spec.version}",
                 "description": f"action-platform deploy of {spec.version} to {spec.stage}",
+            },
+        )
+
+    def _image(self, app: Record, spec: Spec) -> None:
+        self.api.post(
+            "application.saveDockerProvider",
+            {
+                "applicationId": app["applicationId"],
+                "dockerImage": spec.reference,
+                "username": spec.registry_username,
+                "password": spec.registry_password,
+                "registryUrl": host_of(spec.image or "")
+                if spec.registry_username
+                else None,
+            },
+        )
+
+    def _git(self, app: Record, source: Source) -> None:
+        self.api.post(
+            "application.saveGitProvider",
+            {
+                "applicationId": app["applicationId"],
+                "customGitUrl": source.url,
+                "customGitBranch": source.ref,
+                "customGitBuildPath": source.context,
+                "customGitSSHKeyId": source.ssh_key_id,
+                "enableSubmodules": False,
+            },
+        )
+        self.api.post(
+            "application.saveBuildType",
+            {
+                "applicationId": app["applicationId"],
+                "buildType": "dockerfile",
+                "dockerfile": source.dockerfile,
+                "dockerContextPath": source.context,
+                "dockerBuildStage": "",
+                "herokuVersion": None,
+                "railpackVersion": None,
             },
         )
 

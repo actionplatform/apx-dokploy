@@ -84,6 +84,25 @@ prod = "production"                      # a scope without an entry keeps its ow
 LOG_LEVEL = "info"                       # over what it already has
 ```
 
+### Build from git
+
+By default the CI publishes the image and Dokploy pulls it. A team that builds on the Dokploy host sets a source, and the deploy of a tag builds from git instead:
+
+```toml
+[deploy.source]
+provider = "git"                         # the only provider; the default
+url = "https://github.com/acme/shop.git" # default: the [source_host] repository, on GitHub
+branch = "main"                          # default: the release tag, v<version>
+dockerfile = "Dockerfile"                # path of the Dockerfile in the repository
+context = "."                            # build context and path inside the repository
+ssh_key_id = "..."                       # a private repository: the id of an SSH key stored in Dokploy
+```
+
+- The deploy calls `application.saveGitProvider` and `application.saveBuildType` (Dockerfile build), then `application.deploy`; the `image.published` check does not run, and `image` is not needed.
+- Without `branch`, the ref is the tag of the version being deployed, so a rollback builds the earlier tag again.
+- `diagnose` and `verify` read the ref the application was last built from.
+- A compose file source is not supported.
+
 Plugin options (Plugins → Dokploy → Configure on the platform; on a machine, the environment or `~/.action-platform/plugins/dokploy.json`):
 
 | Option | Environment | |

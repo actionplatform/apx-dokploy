@@ -28,6 +28,50 @@ class Location:
 
 
 @dataclass(frozen=True)
+class Source:
+    """Where a build-from-git deploy takes the code: a repository, the ref to check out and how Dokploy builds it."""
+
+    url: str
+    ref: str
+    dockerfile: str = "Dockerfile"
+    context: str = "."
+    ssh_key_id: str | None = None
+
+    @classmethod
+    def of(cls, raw: dict[str, Any], manifest: dict[str, Any], version: str) -> Source:
+        provider = str(raw.get("provider") or "git")
+
+        if provider != "git":
+            raise DeployError(
+                f'dokploy source provider {provider!r} is not supported: use "git"'
+            )
+
+        host = manifest.get("source_host", {})
+        repo = str(host.get("repo") or "")
+        fallback = (
+            f"https://github.com/{repo}.git"
+            if repo and host.get("kind") == "github"
+            else ""
+        )
+        url = str(raw.get("url") or fallback)
+
+        if not url:
+            raise DeployError(
+                "dokploy source has no repository: set [deploy.source] url"
+            )
+
+        key = raw.get("ssh_key_id")
+
+        return cls(
+            url=url,
+            ref=str(raw.get("branch") or f"v{version}"),
+            dockerfile=str(raw.get("dockerfile") or "Dockerfile"),
+            context=str(raw.get("context") or "."),
+            ssh_key_id=str(key) if key else None,
+        )
+
+
+@dataclass(frozen=True)
 class Options:
     """What `[deploy]` in platform.toml passes to the target."""
 
@@ -43,6 +87,7 @@ class Options:
     registry_password: str | None = None
     health: str = "/health"
     env: dict[str, str] = field(default_factory=dict)
+    source: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -62,6 +107,7 @@ class Spec:
     legacy: Location | None = None
     health: str = "/health"
     env: dict[str, str] = field(default_factory=dict)
+    source: Source | None = None
 
     @classmethod
     def of(cls, ctx: Context, options: Options) -> Spec:
@@ -94,6 +140,9 @@ class Spec:
             ),
             health=options.health,
             env={str(k): str(v) for k, v in options.env.items()},
+            source=Source.of(options.source, manifest, ctx.next_version)
+            if options.source
+            else None,
         )
 
     @property
@@ -117,6 +166,9 @@ class Spec:
 
     @property
     def reference(self) -> str:
+        if self.source is not None:
+            return f"{self.source.url}@{self.source.ref}"
+
         return f"{self.image}:{self.version}"
 
     @property

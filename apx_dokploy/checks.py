@@ -22,11 +22,13 @@ class SettingsCheck(Readiness):
         if not spec.api_key:
             missing.append("api key (the plugin's api_key option or DOKPLOY_API_KEY)")
 
-        if not spec.image:
-            missing.append("image ([deploy] image or [source_host] repo)")
+        if not spec.image and not spec.source:
+            missing.append(
+                "image ([deploy] image or [source_host] repo) or a [deploy.source]"
+            )
 
         if not missing:
-            return Check(self.id, True, "url, api key and image are set")
+            return Check(self.id, True, "url, api key and image or source are set")
 
         return Check(
             self.id,
