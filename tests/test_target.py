@@ -87,6 +87,58 @@ class ReadinessTest(TargetCase):
         self.assertTrue(checks["image.published"].blocking)
         self.assertIn("ghcr.io/acme/shop:1.2.0", checks["image.published"].detail)
 
+    def test_a_private_image_without_credentials_blocks_naming_the_options(self):
+        def denied(*a, **k):
+            raise registry.RegistryDenied("registry ghcr.io answered 401")
+
+        self._patch(registry, "image_exists", denied)
+
+        checks = {c.id: c for c in DokployTarget().readiness(self.ctx())}
+
+        self.assertTrue(checks["image.published"].blocking)
+        self.assertIn("cannot pull", checks["image.published"].detail)
+        self.assertIn("registry_password", checks["image.published"].fix)
+
+    def test_credentials_the_registry_refuses_block(self):
+        def denied(*a, **k):
+            raise registry.RegistryDenied("registry token refused (401)")
+
+        self._patch(registry, "image_exists", denied)
+        ctx = self.ctx()
+        ctx.env.update(
+            {
+                "AP_DOKPLOY_REGISTRY_USERNAME": "bot",
+                "AP_DOKPLOY_REGISTRY_PASSWORD": "tok",
+            }
+        )
+
+        checks = {c.id: c for c in DokployTarget().readiness(ctx)}
+
+        self.assertTrue(checks["image.published"].blocking)
+
+    def test_a_private_image_the_credentials_reach_names_the_pull_user(self):
+        ctx = self.ctx()
+        ctx.env.update(
+            {
+                "AP_DOKPLOY_REGISTRY_USERNAME": "bot",
+                "AP_DOKPLOY_REGISTRY_PASSWORD": "tok",
+            }
+        )
+
+        checks = {c.id: c for c in DokployTarget().readiness(ctx)}
+
+        self.assertTrue(checks["image.published"].ok)
+        self.assertIn("pulls it as bot", checks["image.published"].detail)
+
+    def test_half_a_credential_blocks(self):
+        ctx = self.ctx()
+        ctx.env["AP_DOKPLOY_REGISTRY_USERNAME"] = "bot"
+
+        checks = {c.id: c for c in DokployTarget().readiness(ctx)}
+
+        self.assertTrue(checks["image.published"].blocking)
+        self.assertIn("go together", checks["image.published"].detail)
+
     def test_a_refused_key_names_the_rate_limit(self):
         checks = {c.id: c for c in DokployTarget().readiness(self.ctx(key="bad"))}
 

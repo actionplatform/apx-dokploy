@@ -7,7 +7,13 @@ from action_platform.core.exception import DeployError
 
 from apx_dokploy.abc import Api, Provisioner, Readiness, Registry
 from apx_dokploy.client import ApiError
+from apx_dokploy.registry import RegistryDenied
 from apx_dokploy.spec import Spec
+
+PULL_FIX = (
+    "set the plugin's registry_username and registry_password options "
+    "(a token with read:packages for ghcr.io) so Dokploy can pull the image"
+)
 
 
 class SettingsCheck(Readiness):
@@ -45,12 +51,27 @@ class ImageCheck(Readiness):
         self.registry = registry
 
     def run(self, spec: Spec) -> Check:
+        if bool(spec.registry_username) != bool(spec.registry_password):
+            return Check(
+                self.id,
+                False,
+                "registry_username and registry_password go together: only one is set",
+                fix=PULL_FIX,
+            )
+
         try:
             found = self.registry.exists(
                 spec.image or "",
                 spec.version,
                 spec.registry_username,
                 spec.registry_password,
+            )
+        except RegistryDenied as e:
+            return Check(
+                self.id,
+                False,
+                f"the host cannot pull {spec.reference}: {e}",
+                fix=PULL_FIX,
             )
         except DeployError as e:
             return Check(
@@ -59,6 +80,13 @@ class ImageCheck(Readiness):
                 str(e),
                 severity="warning",
                 fix="check the registry and its credentials",
+            )
+
+        if found and spec.registry_username:
+            return Check(
+                self.id,
+                True,
+                f"{spec.reference} is in the registry and the host pulls it as {spec.registry_username}",
             )
 
         if found:

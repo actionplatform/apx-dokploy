@@ -22,6 +22,10 @@ MANIFEST_TYPES = ", ".join(
 )
 
 
+class RegistryDenied(DeployError):
+    """The registry refused the credentials, or refused an anonymous pull of a private image."""
+
+
 class OciRegistry(Registry):
     def exists(
         self,
@@ -63,6 +67,9 @@ def image_exists(
 
     if status == 404:
         return False
+
+    if status in (401, 403):
+        raise RegistryDenied(f"registry {registry} answered {status} for {name}:{tag}")
 
     raise DeployError(f"registry {registry} answered {status} for {name}:{tag}")
 
@@ -111,6 +118,8 @@ def _token(challenge: str, basic: str | None) -> str:
         with request.urlopen(req, timeout=TIMEOUT) as response:
             data = json.loads(response.read().decode())
     except error.HTTPError as e:
-        raise DeployError(f"registry token refused ({e.code}): check the credentials")
+        raise RegistryDenied(
+            f"registry token refused ({e.code}): check the credentials"
+        ) from e
 
     return data.get("token") or data.get("access_token") or ""
