@@ -284,6 +284,84 @@ class DeployTest(TargetCase):
         self.assertIsNone(provider[2]["registryUrl"])
 
 
+class SourceTest(TargetCase):
+    def target(self, **source):
+        return DokployTarget(source={"provider": "git", **source})
+
+    def calls(self, procedure):
+        return [c[2] for c in self.fake.calls if c[1] == procedure]
+
+    def test_a_tag_is_built_from_git_not_pulled_as_an_image(self):
+        result = self.target().deploy(self.ctx())
+
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual(self.calls("application.saveDockerProvider"), [])
+
+        (git,) = self.calls("application.saveGitProvider")
+        (build,) = self.calls("application.saveBuildType")
+
+        self.assertEqual(git["customGitUrl"], "https://github.com/Acme/Shop.git")
+        self.assertEqual(git["customGitBranch"], "v1.2.0")
+        self.assertEqual(build["buildType"], "dockerfile")
+        self.assertEqual(build["dockerfile"], "Dockerfile")
+
+    def test_the_branch_dockerfile_context_and_key_are_options(self):
+        self.target(
+            url="git@github.com:acme/shop.git",
+            branch="release",
+            dockerfile="docker/api.Dockerfile",
+            context="api",
+            ssh_key_id="k1",
+        ).deploy(self.ctx())
+
+        (git,) = self.calls("application.saveGitProvider")
+        (build,) = self.calls("application.saveBuildType")
+
+        self.assertEqual(git["customGitUrl"], "git@github.com:acme/shop.git")
+        self.assertEqual(git["customGitBranch"], "release")
+        self.assertEqual(git["customGitBuildPath"], "api")
+        self.assertEqual(git["customGitSSHKeyId"], "k1")
+        self.assertEqual(build["dockerfile"], "docker/api.Dockerfile")
+
+    def test_the_registry_is_never_asked_about_a_built_image(self):
+        asked = []
+        self._patch(registry, "image_exists", lambda *a, **k: asked.append(a) or False)
+
+        checks = self.target().readiness(self.ctx())
+
+        self.assertNotIn("image.published", [c.id for c in checks])
+        self.assertTrue(all(c.ok for c in checks))
+        self.assertEqual(self.target().deploy(self.ctx()).ok, True)
+        self.assertEqual(asked, [])
+
+    def test_a_provider_other_than_git_is_refused(self):
+        with self.assertRaises(DeployError):
+            DokployTarget(source={"provider": "docker"}).deploy(self.ctx())
+
+    def test_a_source_without_a_repository_is_refused(self):
+        (self.root / "platform.toml").write_text(
+            MANIFEST.replace('kind = "github"', 'kind = "gitlab"')
+        )
+
+        with self.assertRaises(DeployError):
+            self.target().deploy(self.ctx())
+
+    def test_diagnose_and_verify_read_the_ref_the_build_came_from(self):
+        target = self.target()
+        target.deploy(self.ctx())
+        diagnosis = target.diagnose(self.ctx())
+
+        self.assertEqual(diagnosis.version, "1.2.0")
+        self.assertTrue(target.verify("1.2.0", "prod"))
+        self.assertFalse(target.verify("1.3.0", "prod"))
+
+    def test_without_a_source_the_image_provider_stays(self):
+        DokployTarget().deploy(self.ctx())
+
+        self.assertEqual(self.calls("application.saveGitProvider"), [])
+        self.assertEqual(len(self.calls("application.saveDockerProvider")), 1)
+
+
 class LifecycleTest(TargetCase):
     def test_rollback_goes_to_the_previous_done_version(self):
         target = DokployTarget()

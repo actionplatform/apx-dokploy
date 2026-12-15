@@ -9,6 +9,14 @@
     port = 8000                             # what the container listens on
     health = "/health"                      # checked after the deploy; "" skips it
 
+    [deploy.source]                         # optional: build on the host from git instead of pulling an image
+    provider = "git"
+    url = "https://github.com/acme/shop.git"  # default: the [source_host] repository on GitHub
+    branch = "main"                         # default: the release tag, v<version>
+    dockerfile = "Dockerfile"
+    context = "."
+    ssh_key_id = "..."                      # a private repository: the id of an SSH key stored in Dokploy
+
     [deploy.env]                            # set on the application before each deploy
     LOG_LEVEL = "info"
 
@@ -29,6 +37,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from action_platform.abc import DeployTarget
 from action_platform.core.context import Check, Context, DeployResult, Diagnosis
@@ -84,6 +93,7 @@ class DokployTarget(DeployTarget):
         registry_password: str | None = None,
         health: str = "/health",
         env: dict[str, str] | None = None,
+        source: dict[str, Any] | None = None,
         **_: object,
     ) -> None:
         self.options = Options(
@@ -99,6 +109,7 @@ class DokployTarget(DeployTarget):
             registry_password=registry_password,
             health=health,
             env=dict(env or {}),
+            source=dict(source or {}),
         )
         self._last: Context | None = None
 
@@ -132,9 +143,11 @@ class DokployTarget(DeployTarget):
 
         parts = self.parts(spec)
 
+        published = [] if spec.source else [ImageCheck(self.registry)]
+
         return [
             settings,
-            ImageCheck(self.registry),
+            *published,
             ApiCheck(parts.api),
             ApplicationCheck(parts.provisioner),
         ]
@@ -164,10 +177,12 @@ class DokployTarget(DeployTarget):
     def deploy(self, ctx: Context) -> DeployResult:
         spec = self.spec(ctx)
         parts = self.parts(spec)
-        image = ImageCheck(self.registry).run(spec)
 
-        if image.blocking:
-            raise DeployError(f"{image.detail}: {image.fix}")
+        if spec.source is None:
+            image = ImageCheck(self.registry).run(spec)
+
+            if image.blocking:
+                raise DeployError(f"{image.detail}: {image.fix}")
 
         app = parts.provisioner.ensure(spec)
 
@@ -250,16 +265,22 @@ class DokployTarget(DeployTarget):
 
         status = str(app.get("applicationStatus") or "unknown")
         image = str(app.get("dockerImage") or "")
+        ref = str(app.get("customGitBranch") or "")
+
+        if app.get("sourceType") == "git":
+            version = ref.lstrip("v") or None
+        else:
+            version = image.rsplit(":", 1)[1] if ":" in image else None
 
         return Diagnosis(
             ok=status == "done",
             target=self.name,
             status=status,
-            version=image.rsplit(":", 1)[1] if ":" in image else None,
+            version=version,
             url=parts.domains.url_of(app),
             details={
                 "application": app["appName"],
-                "image": image,
+                "image": image or ref,
                 "project": where.project,
                 "environment": where.environment,
             },
@@ -277,9 +298,12 @@ class DokployTarget(DeployTarget):
         if app is None:
             return False
 
-        image = str(app.get("dockerImage") or "")
+        if app.get("sourceType") == "git":
+            deployed = str(app.get("customGitBranch") or "").lstrip("v") == version
+        else:
+            deployed = str(app.get("dockerImage") or "").endswith(f":{version}")
 
-        return image.endswith(f":{version}") and app.get("applicationStatus") == "done"
+        return deployed and app.get("applicationStatus") == "done"
 
     def url(self, version: str, stage: str | None = None) -> str | None:
         spec = self._spec_for(stage)

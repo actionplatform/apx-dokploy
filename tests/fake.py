@@ -103,6 +103,23 @@ class FakeDokploy:
 
         return app
 
+    def application_saveGitProvider(self, body: dict) -> dict:
+        app = self._app(body["applicationId"])
+        app["sourceType"] = "git"
+        app["customGitUrl"] = body["customGitUrl"]
+        app["customGitBranch"] = body["customGitBranch"]
+        app["customGitSSHKeyId"] = body["customGitSSHKeyId"]
+
+        return app
+
+    def application_saveBuildType(self, body: dict) -> dict:
+        app = self._app(body["applicationId"])
+        app["buildType"] = body["buildType"]
+        app["dockerfile"] = body["dockerfile"]
+        app["dockerContextPath"] = body["dockerContextPath"]
+
+        return app
+
     def application_saveEnvironment(self, body: dict) -> bool:
         self._app(body["applicationId"])["env"] = body["env"]
 
