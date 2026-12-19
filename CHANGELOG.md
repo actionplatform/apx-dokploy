@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.11.1 — 2026-12-19
+
+### Bug Fixes
+- **target:** accept any answer below 500 on the default health route (#84) (#85)
+- **spec:** take the container port from the app's Dockerfile (#82) (#83)
+
+### CI
+- publish to PyPI when a release tag is pushed (#78) (#80)
+- skip duplicated test jobs on release branches (#79) (#81)
+
 ## v0.11.0 — 2026-12-19
 
 ### Features
