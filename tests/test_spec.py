@@ -43,6 +43,39 @@ class NameTest(unittest.TestCase):
 
         return ctx
 
+    def test_the_port_is_the_one_the_dockerfile_exposes(self):
+        spec = Spec.of(
+            self.ctx(
+                {
+                    "platform.toml": '[project]\nname = "shop"\n',
+                    "Dockerfile": "FROM node AS build\nEXPOSE 9229\nFROM node\nEXPOSE 3000\n",
+                }
+            ),
+            Options(),
+        )
+
+        self.assertEqual(spec.port, 3000)
+
+    def test_without_expose_or_option_the_port_is_8000(self):
+        spec = Spec.of(
+            self.ctx({"platform.toml": '[project]\nname = "shop"\n'}), Options()
+        )
+
+        self.assertEqual(spec.port, 8000)
+
+    def test_the_port_option_wins_over_the_dockerfile(self):
+        spec = Spec.of(
+            self.ctx(
+                {
+                    "platform.toml": '[project]\nname = "shop"\n',
+                    "Dockerfile": "FROM node\nEXPOSE 3000\n",
+                }
+            ),
+            Options(port=5000),
+        )
+
+        self.assertEqual(spec.port, 5000)
+
     def test_the_manifest_is_read_through_ctx_files(self):
         spec = Spec.of(
             self.ctx({"platform.toml": '[project]\nname = "My Shop"\n'}), Options()
