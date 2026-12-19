@@ -11,7 +11,7 @@ OVERLAYS = Path(__file__).resolve().parent.parent / "apx_dokploy" / "overlays"
 WORKFLOW = ".github/workflows/docker-publish.yml"
 
 
-def render(ci: str) -> tuple[Path, str]:
+def render(ci: str, language: str = "python") -> tuple[Path, str]:
     tmp = TemporaryDirectory()
     root = Path(tmp.name)
     TemplateRenderer().overlay(
@@ -21,7 +21,7 @@ def render(ci: str) -> tuple[Path, str]:
         {
             "project_name": "shop",
             "github_owner": "acme",
-            "language": "python",
+            "language": language,
             "type": "web",
             "ci": ci,
             "runtime": "",
@@ -41,11 +41,25 @@ class OverlayTest(unittest.TestCase):
         )
         self.addCleanup(registry.reset)
 
-    def rendered(self, ci: str) -> tuple[Path, str]:
-        tmp, text = render(ci)
+    def rendered(self, ci: str, language: str = "python") -> tuple[Path, str]:
+        tmp, text = render(ci, language)
         self.addCleanup(tmp.cleanup)
 
         return Path(tmp.name), text
+
+    def test_a_language_without_a_default_dockerfile_still_renders(self):
+        root, _ = self.rendered("github", "rust")
+
+        dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("add a Dockerfile to the app", dockerfile)
+        self.assertTrue((root / WORKFLOW).is_file())
+
+    def test_a_known_language_gets_its_build_and_runtime_images(self):
+        root, _ = self.rendered("github", "node")
+
+        dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("ghcr.io/actionplatform/runtime-node", dockerfile)
+        self.assertNotIn("busybox", dockerfile)
 
     def test_github_gets_the_workflow_and_the_text_that_names_it(self):
         root, text = self.rendered("github")
