@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +15,8 @@ from action_platform.plugins import machine_env
 from apx_dokploy.settings import setting
 
 MANIFEST = "platform.toml"
+DEFAULT_PORT = 8000
+EXPOSE = re.compile(r"^\s*EXPOSE\s+(\d+)", re.IGNORECASE | re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -80,7 +83,7 @@ class Options:
     image: str | None = None
     project: str | None = None
     application: str | None = None
-    port: int = 8000
+    port: int | None = None
     domains: dict[str, str] = field(default_factory=dict)
     environments: dict[str, str] = field(default_factory=dict)
     registry_username: str | None = None
@@ -119,6 +122,12 @@ class Spec:
         environment = options.environments.get(stage) or stage
         repo = str(manifest.get("source_host", {}).get("repo") or "")
         image = options.image or (f"ghcr.io/{repo.lower()}" if repo else None)
+        source = (
+            Source.of(options.source, manifest, ctx.next_version)
+            if options.source
+            else None
+        )
+        dockerfile = source.dockerfile if source else "Dockerfile"
 
         return cls(
             stage=stage,
@@ -130,7 +139,7 @@ class Spec:
             environment=environment,
             legacy=Location(home, stage),
             application=options.application or name,
-            port=int(options.port),
+            port=int(options.port or exposed(ctx, dockerfile) or DEFAULT_PORT),
             domains=dict(options.domains),
             registry_username=setting(
                 "registry_username", options.registry_username, ctx.env
@@ -140,9 +149,7 @@ class Spec:
             ),
             health=options.health,
             env={str(k): str(v) for k, v in options.env.items()},
-            source=Source.of(options.source, manifest, ctx.next_version)
-            if options.source
-            else None,
+            source=source,
         )
 
     @property
@@ -176,17 +183,29 @@ class Spec:
         return self.domains.get(self.stage)
 
 
-def _manifest(ctx: Context) -> dict[str, Any]:
-    """platform.toml through `ctx.files` when the context has it, else from `ctx.repo_root` (action-platform before it)."""
+def _read(ctx: Context, name: str) -> str | None:
+    """A file of the release through `ctx.files` when the context has it, else from `ctx.repo_root` (action-platform before it)."""
     files = getattr(ctx, "files", None)
 
     if files is not None:
-        text = files.read_text(MANIFEST)
-    else:
-        path = Path(ctx.repo_root) / MANIFEST
-        text = path.read_text(encoding="utf-8") if path.is_file() else None
+        return files.read_text(name)
+
+    path = Path(ctx.repo_root) / name
+
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
+def _manifest(ctx: Context) -> dict[str, Any]:
+    text = _read(ctx, MANIFEST)
 
     return tomllib.loads(text) if text else {}
+
+
+def exposed(ctx: Context, dockerfile: str) -> int | None:
+    """The port the app's Dockerfile declares with its last `EXPOSE`, the one of the stage that runs; None without one."""
+    found = EXPOSE.findall(_read(ctx, dockerfile) or "")
+
+    return int(found[-1]) if found else None
 
 
 def _app_path(ctx: Context) -> list[str]:

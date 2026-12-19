@@ -6,7 +6,7 @@
     image = "ghcr.io/acme/shop"             # default: ghcr.io/<[source_host] repo>
     project = "shop"                        # Dokploy project; default: the platform project of the app
     application = "shop"                    # Dokploy application; default: [project] name
-    port = 8000                             # what the container listens on
+    port = 8000                             # what the container listens on; default: the Dockerfile's EXPOSE, else 8000
     health = "/health"                      # checked after the deploy; "" skips it
 
     [deploy.source]                         # optional: build on the host from git instead of pulling an image
@@ -86,7 +86,7 @@ class DokployTarget(DeployTarget):
         image: str | None = None,
         project: str | None = None,
         application: str | None = None,
-        port: int = 8000,
+        port: int | None = None,
         domains: dict[str, str] | None = None,
         environments: dict[str, str] | None = None,
         registry_username: str | None = None,
@@ -102,7 +102,7 @@ class DokployTarget(DeployTarget):
             image=image,
             project=project,
             application=application,
-            port=int(port),
+            port=int(port) if port else None,
             domains=dict(domains or {}),
             environments={str(k): str(v) for k, v in (environments or {}).items()},
             registry_username=registry_username,
