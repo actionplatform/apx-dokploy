@@ -94,8 +94,8 @@ class Health(ABC):
     """Whether the deployed application answers."""
 
     @abstractmethod
-    def answers(self, url: str) -> str | None:
-        """None when `url` answers 2xx in time; otherwise what it did instead."""
+    def answers(self, url: str, alive: bool = False) -> str | None:
+        """None when `url` answers 2xx in time, or with `alive` any answer below 500; otherwise what it did instead."""
 
 
 class Readiness(ABC):

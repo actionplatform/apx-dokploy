@@ -88,7 +88,7 @@ class Options:
     environments: dict[str, str] = field(default_factory=dict)
     registry_username: str | None = None
     registry_password: str | None = None
-    health: str = "/health"
+    health: str | None = None
     env: dict[str, str] = field(default_factory=dict)
     source: dict[str, Any] = field(default_factory=dict)
 
@@ -109,6 +109,7 @@ class Spec:
     environment: str = ""
     legacy: Location | None = None
     health: str = "/health"
+    alive: bool = False
     env: dict[str, str] = field(default_factory=dict)
     source: Source | None = None
 
@@ -147,7 +148,8 @@ class Spec:
             registry_password=setting(
                 "registry_password", options.registry_password, ctx.env
             ),
-            health=options.health,
+            health="/health" if options.health is None else options.health,
+            alive=options.health is None,
             env={str(k): str(v) for k, v in options.env.items()},
             source=source,
         )

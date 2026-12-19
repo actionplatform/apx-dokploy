@@ -276,6 +276,19 @@ class DeployTest(TargetCase):
         self.assertFalse(result.ok)
         self.assertIn("/health answered 502", result.error)
 
+    def test_an_app_without_a_health_route_is_alive_when_it_answers(self):
+        self._patch(health, "get", lambda url: 404)
+
+        self.assertTrue(DokployTarget().deploy(self.ctx()).ok)
+
+    def test_a_health_route_set_by_the_project_must_answer_2xx(self):
+        self._patch(health, "get", lambda url: 404)
+
+        result = DokployTarget(health="/ready").deploy(self.ctx())
+
+        self.assertFalse(result.ok)
+        self.assertIn("/ready answered 404", result.error)
+
     def test_an_empty_health_route_skips_the_check(self):
         self._patch(health, "get", lambda url: 502)
 
