@@ -293,6 +293,32 @@ class DeployTest(TargetCase):
             app["env"], "LOG_LEVEL=debug\nDATABASE_URL=postgres://db\nWORKERS=2"
         )
 
+    def test_the_workload_environment_reaches_the_application_on_every_deploy(self):
+        target = DokployTarget(env={"LOG_LEVEL": "debug"})
+        target.environment(self.ctx(), {"AP_RUNTIME_TOKEN": "apsr_one"})
+        target.deploy(self.ctx())
+        app = self.fake.projects[0]["environments"][1]["applications"][0]
+
+        self.assertIn("AP_RUNTIME_TOKEN=apsr_one", app["env"])
+        self.assertIn("LOG_LEVEL=debug", app["env"])
+
+        target.environment(self.ctx(), {"AP_RUNTIME_TOKEN": "apsr_two"})
+        target.deploy(self.ctx(version="1.3.0"))
+
+        self.assertIn("AP_RUNTIME_TOKEN=apsr_two", app["env"])
+        self.assertNotIn("apsr_one", app["env"])
+
+    def test_the_deploy_output_names_the_variables_never_their_values(self):
+        target = DokployTarget()
+        target.environment(self.ctx(), {"AP_RUNTIME_TOKEN": "apsr_secret"})
+
+        with mock.patch.object(deployments, "emit") as emitted:
+            target.deploy(self.ctx())
+
+        printed = " ".join(str(c) for c in emitted.call_args_list)
+        self.assertIn("AP_RUNTIME_TOKEN", printed)
+        self.assertNotIn("apsr_secret", printed)
+
     def test_without_deploy_env_the_application_env_is_left_alone(self):
         DokployTarget().deploy(self.ctx())
 
