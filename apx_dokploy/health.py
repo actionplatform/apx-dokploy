@@ -13,13 +13,13 @@ TIMEOUT = 10
 
 
 class HttpHealth(Health):
-    def answers(self, url: str) -> str | None:
+    def answers(self, url: str, alive: bool = False) -> str | None:
         last = "no answer"
 
         for attempt in range(ATTEMPTS):
             status = get(url)
 
-            if 200 <= status < 300:
+            if 200 <= status < 300 or (alive and 0 < status < 500):
                 return None
 
             last = f"answered {status}" if status else "no answer"

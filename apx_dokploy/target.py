@@ -7,7 +7,7 @@
     project = "shop"                        # Dokploy project; default: the platform project of the app
     application = "shop"                    # Dokploy application; default: [project] name
     port = 8000                             # what the container listens on; default: the Dockerfile's EXPOSE, else 8000
-    health = "/health"                      # checked after the deploy; "" skips it
+    health = "/health"                      # must answer 2xx after the deploy; "" skips it; unset: /health answering below 500
 
     [deploy.source]                         # optional: build on the host from git instead of pulling an image
     provider = "git"
@@ -91,7 +91,7 @@ class DokployTarget(DeployTarget):
         environments: dict[str, str] | None = None,
         registry_username: str | None = None,
         registry_password: str | None = None,
-        health: str = "/health",
+        health: str | None = None,
         env: dict[str, str] | None = None,
         source: dict[str, Any] | None = None,
         **_: object,
@@ -204,7 +204,9 @@ class DokployTarget(DeployTarget):
         url = parts.domains.url_of(app)
 
         if ok and url and spec.health:
-            unhealthy = self.health.answers(url.rstrip("/") + spec.health)
+            unhealthy = self.health.answers(
+                url.rstrip("/") + spec.health, alive=spec.alive
+            )
 
             if unhealthy:
                 ok, status, reason = False, "unhealthy", unhealthy
