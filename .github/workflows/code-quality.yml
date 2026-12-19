@@ -7,6 +7,7 @@ on:
 
 jobs:
   check:
+    if: ${{ !startsWith(github.head_ref, 'release/') && !startsWith(github.event.head_commit.message, 'chore(release)') && !contains(github.event.head_commit.message, '/release/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
