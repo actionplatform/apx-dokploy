@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.11.0 — 2026-12-19
+
+### Features
+- **deploy:** receive the workload environment on every deploy (#75) (#76)
+
+### Bug Fixes
+- align the platform.toml scope with the hosted platform (#73) (#74)
+
+### Chores
+- **platform:** declare scopes and the deploy target (#71)
+
 ## v0.10.0 — 2026-12-15
 
 ### Features
