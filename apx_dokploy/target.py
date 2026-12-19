@@ -113,6 +113,10 @@ class DokployTarget(DeployTarget):
         )
         self._last: Context | None = None
 
+    def environment(self, ctx: Context, variables: dict[str, str]) -> None:
+        """Merge `variables` into the application environment this deploy writes before it starts."""
+        self.options = replace(self.options, env={**self.options.env, **variables})
+
     def spec(self, ctx: Context) -> Spec:
         self._last = ctx
 
