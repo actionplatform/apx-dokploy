@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.11.2 — 2026-12-19
+
+### Bug Fixes
+- **overlay:** render the dokploy overlay for any language (#87) (#88)
+
 ## v0.11.1 — 2026-12-19
 
 ### Bug Fixes
