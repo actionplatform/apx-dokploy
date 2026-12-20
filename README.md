@@ -162,20 +162,21 @@ ruff check . && ruff format --check . && pytest
 
 Tests never reach the network: `tests/fake.py` is a Dokploy in memory.
 
-| Module | Responsibility (ABC in `abc.py`) |
+| Module | Responsibility (ABC in the context's `abc.py`) |
 |---|---|
-| `target.py` | `DokployTarget`: the core's `DeployTarget` contract, composing the parts below |
-| `spec.py` | `Spec`: options, `platform.toml`, settings and the places an application may live, resolved once per call |
-| `client.py` | `Api`: the Dokploy REST API |
-| `access.py` | `DokployAccess`: the access provider (members, roles, project access) |
-| `registry.py` | `Registry`: whether an image tag was published |
-| `provision.py` | `Provisioner`: project → environment (scope) → application, found in the new place or the old one |
-| `domains.py` | `Domains`: the scope's domain, or one Dokploy generates |
-| `deployments.py` | `Deployments`: point at the tag, deploy, wait, previous version |
-| `health.py` | `Health`: the app answers its health route after the deploy |
-| `checks.py` | `Readiness`: settings, image, API key, application state |
-| `settings.py` | where a value comes from: argument, job env, process env, options file |
-| `tools.py`, `cli.py` | read-only views for MCP and the terminal |
+| `deploy/target.py` | `DokployTarget`: the core's `DeployTarget` contract, composing the parts below |
+| `deploy/flow.py` | the deploy sequence: provision, point at the version, wait, health, report |
+| `deploy/spec.py` | `Spec`: options, `platform.toml`, settings and the places an application may live, resolved once per call |
+| `deploy/registry.py` | `Registry`: whether an image tag was published |
+| `deploy/provision.py` | `Provisioner`: project → environment (scope) → application, found in the new place or the old one |
+| `deploy/deployments.py` | `Deployments`: point at the tag, deploy, wait, previous version |
+| `deploy/health.py` | `Health`: the app answers its health route after the deploy |
+| `deploy/checks.py` | `Readiness`: settings, image, API key, application state |
+| `client/client.py` | `Api`: the Dokploy REST API |
+| `client/settings.py` | where a value comes from: argument, job env, process env, options file |
+| `domain/domains.py` | `Domains`: the scope's domain, or one Dokploy generates |
+| `access/access.py` | `DokployAccess`: the access provider (members, roles, project access) |
+| `tools/tools.py`, `tools/cli.py` | read-only views for MCP and the terminal |
 
 ## How it fits in Action Platform
 
