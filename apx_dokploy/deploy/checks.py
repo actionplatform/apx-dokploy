@@ -5,7 +5,7 @@ from __future__ import annotations
 from action_platform.core.context import Check
 from action_platform.core.exception import DeployError
 
-from apx_dokploy.client.abc import Api
+from apx_dokploy.client.abc import Api, Record
 from apx_dokploy.client.client import ApiError
 from apx_dokploy.deploy.abc import Provisioner, Readiness, Registry
 from apx_dokploy.deploy.registry import RegistryDenied
@@ -151,15 +151,7 @@ class ApplicationCheck(Readiness):
         extra = self.provisioner.duplicates(spec)
 
         if extra:
-            ids = ", ".join(a["applicationId"] for a in extra)
-
-            return Check(
-                self.id,
-                True,
-                f"{label} has {len(extra) + 1} applications; the deploy uses {app['applicationId']}",
-                severity="warning",
-                fix=f"delete the others in Dokploy: {ids}",
-            )
+            return self._duplicated(app, extra, label)
 
         if status == "running":
             return Check(
@@ -170,3 +162,14 @@ class ApplicationCheck(Readiness):
             )
 
         return Check(self.id, True, f"{label} is {status}")
+
+    def _duplicated(self, app: Record, extra: list[Record], label: str) -> Check:
+        ids = ", ".join(a["applicationId"] for a in extra)
+
+        return Check(
+            self.id,
+            True,
+            f"{label} has {len(extra) + 1} applications; the deploy uses {app['applicationId']}",
+            severity="warning",
+            fix=f"delete the others in Dokploy: {ids}",
+        )

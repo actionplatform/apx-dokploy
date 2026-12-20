@@ -1,0 +1,74 @@
+"""The deploy sequence: provision, point at the version, wait, check health, report."""
+
+from __future__ import annotations
+
+from action_platform.core.context import DeployResult
+from action_platform.runtime.logging import emit, logger
+
+from apx_dokploy.client.abc import Record
+from apx_dokploy.deploy.abc import Health
+from apx_dokploy.deploy.parts import Parts
+from apx_dokploy.deploy.spec import Spec
+
+
+def warn_duplicates(parts: Parts, spec: Spec, app: Record) -> None:
+    """Say which other applications of the scope were left alone."""
+    for extra in parts.provisioner.duplicates(spec):
+        emit(
+            f"dokploy: {parts.provisioner.locate(spec)}/{spec.application} also holds application {extra['applicationId']}; "
+            f"deploying {app['applicationId']}, delete the other in Dokploy"
+        )
+
+
+def settle(
+    parts: Parts, health: Health, spec: Spec, app: Record
+) -> tuple[bool, str, str | None, str | None]:
+    """Run the deployment and judge it: ok, final status, reason, url."""
+    parts.domains.ensure(app, spec)
+    parts.deployments.start(app, spec)
+
+    status = parts.deployments.wait(app)
+    ok = status == "done"
+    reason = None if ok else parts.deployments.failure(app)
+    url = parts.domains.url_of(app)
+
+    if ok and url and spec.health:
+        unhealthy = health.answers(url.rstrip("/") + spec.health, alive=spec.alive)
+
+        if unhealthy:
+            ok, status, reason = False, "unhealthy", unhealthy
+
+    return ok, status, reason, url
+
+
+def failure_of(status: str, reason: str | None) -> str:
+    """The error a failed deployment reports."""
+    return f"dokploy deployment ended {status}" + (
+        f": {reason.splitlines()[0]}" if reason else ""
+    )
+
+
+def ship(parts: Parts, health: Health, spec: Spec, name: str) -> DeployResult:
+    """Deploy `spec` through `parts`."""
+    app = parts.provisioner.ensure(spec)
+
+    warn_duplicates(parts, spec, app)
+
+    ok, status, reason, url = settle(parts, health, spec, app)
+
+    if reason:
+        emit(f"dokploy: {reason}")
+    logger.info(
+        "dokploy: %s %s to %s",
+        spec.version,
+        "deployed" if ok else "failed",
+        spec.stage,
+    )
+
+    return DeployResult(
+        ok=ok,
+        target=name,
+        version=spec.version,
+        url=url,
+        error=None if ok else failure_of(status, reason),
+    )

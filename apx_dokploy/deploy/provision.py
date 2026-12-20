@@ -38,28 +38,8 @@ class DokployProvisioner(Provisioner):
             return self._full(found[0])
 
         place = spec.location
-        project = self._project(place)
-
-        if project is None:
-            created = self.api.post(
-                "project.create",
-                {"name": place.project, "description": "Managed by Action Platform"},
-            )
-            emit(f"dokploy: created project {place.project}")
-            project = self._project(place) or created
-
-        environment = self._environment(project, place)
-
-        if environment is None:
-            environment = self.api.post(
-                "environment.create",
-                {
-                    "name": place.environment,
-                    "projectId": project["projectId"],
-                    "description": f"Scope {spec.stage}",
-                },
-            )
-            emit(f"dokploy: created environment {place.environment}")
+        project = self._ensure_project(place)
+        environment = self._ensure_environment(project, place, spec)
 
         app = self.api.post(
             "application.create",
@@ -73,6 +53,40 @@ class DokployProvisioner(Provisioner):
         emit(f"dokploy: created application {spec.app_name}")
 
         return app
+
+    def _ensure_project(self, place: Location) -> Record:
+        project = self._project(place)
+
+        if project is not None:
+            return project
+
+        created = self.api.post(
+            "project.create",
+            {"name": place.project, "description": "Managed by Action Platform"},
+        )
+        emit(f"dokploy: created project {place.project}")
+
+        return self._project(place) or created
+
+    def _ensure_environment(
+        self, project: Record, place: Location, spec: Spec
+    ) -> Record:
+        environment = self._environment(project, place)
+
+        if environment is not None:
+            return environment
+
+        created = self.api.post(
+            "environment.create",
+            {
+                "name": place.environment,
+                "projectId": project["projectId"],
+                "description": f"Scope {spec.stage}",
+            },
+        )
+        emit(f"dokploy: created environment {place.environment}")
+
+        return created
 
     def remove(self, spec: Spec) -> list[str]:
         """Every application of the scope; its environment once nothing else runs there (Dokploy's default one stays); the project once none of its environments holds a service."""
