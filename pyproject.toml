@@ -28,7 +28,7 @@ dev = ["pytest>=8", "ruff>=0.6", "action-platform[mcp]"]
 dokploy = "apx_dokploy:DokployPlugin"
 
 [project.entry-points."action_platform.deploy_target"]
-dokploy = "apx_dokploy.target:DokployTarget"
+dokploy = "apx_dokploy.deploy.target:DokployTarget"
 
 [build-system]
 requires = ["setuptools>=68"]

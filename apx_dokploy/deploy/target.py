@@ -44,24 +44,22 @@ from action_platform.core.context import Check, Context, DeployResult, Diagnosis
 from action_platform.core.exception import DeployError
 from action_platform.runtime.logging import emit, logger
 
-from apx_dokploy.abc import (
-    Api,
-    Deployments,
-    Domains,
-    Health,
-    Provisioner,
-    Readiness,
-    Record,
-    Registry,
+from apx_dokploy.client.abc import Api, Record
+from apx_dokploy.client.client import Dokploy
+from apx_dokploy.deploy.abc import Deployments, Health, Provisioner, Readiness, Registry
+from apx_dokploy.deploy.checks import (
+    ApiCheck,
+    ApplicationCheck,
+    ImageCheck,
+    SettingsCheck,
 )
-from apx_dokploy.checks import ApiCheck, ApplicationCheck, ImageCheck, SettingsCheck
-from apx_dokploy.client import Dokploy
-from apx_dokploy.deployments import DokployDeployments
-from apx_dokploy.domains import DokployDomains
-from apx_dokploy.health import HttpHealth
-from apx_dokploy.provision import DokployProvisioner
-from apx_dokploy.registry import OciRegistry
-from apx_dokploy.spec import Options, Spec
+from apx_dokploy.deploy.deployments import DokployDeployments
+from apx_dokploy.deploy.health import HttpHealth
+from apx_dokploy.deploy.provision import DokployProvisioner
+from apx_dokploy.deploy.registry import OciRegistry
+from apx_dokploy.deploy.spec import Options, Spec
+from apx_dokploy.domain.abc import Domains
+from apx_dokploy.domain.domains import DokployDomains
 
 
 @dataclass(frozen=True)

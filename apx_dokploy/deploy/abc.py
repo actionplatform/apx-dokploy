@@ -3,24 +3,13 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from action_platform.core.context import Check
 
-    from apx_dokploy.spec import Location, Spec
-
-Record = dict[str, Any]
-
-
-class Api(ABC):
-    """A Dokploy instance's API: procedures read with `get`, changed with `post`."""
-
-    @abstractmethod
-    def get(self, procedure: str, **query: Any) -> Any: ...
-
-    @abstractmethod
-    def post(self, procedure: str, body: dict[str, Any] | None = None) -> Any: ...
+    from apx_dokploy.client.abc import Record
+    from apx_dokploy.deploy.spec import Location, Spec
 
 
 class Registry(ABC):
@@ -58,16 +47,6 @@ class Provisioner(ABC):
     @abstractmethod
     def remove(self, spec: Spec) -> list[str]:
         """The scope's applications, then what they leave empty; what went."""
-
-
-class Domains(ABC):
-    """How the application is reached."""
-
-    @abstractmethod
-    def ensure(self, app: Record, spec: Spec) -> None: ...
-
-    @abstractmethod
-    def url_of(self, app: Record) -> str | None: ...
 
 
 class Deployments(ABC):

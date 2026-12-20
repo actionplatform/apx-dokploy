@@ -7,7 +7,7 @@ from unittest import mock
 from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
 
-from apx_dokploy.spec import Options, Spec
+from apx_dokploy.deploy.spec import Options, Spec
 
 
 class Remote:

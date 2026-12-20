@@ -7,7 +7,7 @@ from typing import Any
 from action_platform.core.exception import ActionPlatformError
 from action_platform.plugins import machine_env, stored_options
 
-from apx_dokploy.client import Dokploy
+from apx_dokploy.client.client import Dokploy
 
 SLUG = "dokploy"
 PLAIN = {"url": "DOKPLOY_URL", "api_key": "DOKPLOY_API_KEY"}

@@ -5,10 +5,11 @@ from __future__ import annotations
 from action_platform.core.context import Check
 from action_platform.core.exception import DeployError
 
-from apx_dokploy.abc import Api, Provisioner, Readiness, Registry
-from apx_dokploy.client import ApiError
-from apx_dokploy.registry import RegistryDenied
-from apx_dokploy.spec import Spec
+from apx_dokploy.client.abc import Api
+from apx_dokploy.client.client import ApiError
+from apx_dokploy.deploy.abc import Provisioner, Readiness, Registry
+from apx_dokploy.deploy.registry import RegistryDenied
+from apx_dokploy.deploy.spec import Spec
 
 PULL_FIX = (
     "set the plugin's registry_username and registry_password options "

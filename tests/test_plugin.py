@@ -9,7 +9,7 @@ from action_platform.core.scaffold.catalog import Matrix, with_plugin_clouds
 from action_platform.plugins import Loaded, Plugins, PluginState, registry
 
 from apx_dokploy import DokployPlugin
-from apx_dokploy.client import Dokploy
+from apx_dokploy.client.client import Dokploy
 from tests.fake import FakeDokploy
 
 
@@ -48,8 +48,8 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(json.loads(result.content[0].text)["name"], "shop")
 
     def test_applications_read_the_full_record(self):
-        from apx_dokploy.client import Dokploy as Api
-        from apx_dokploy.tools import applications_of
+        from apx_dokploy.client.client import Dokploy as Api
+        from apx_dokploy.tools.tools import applications_of
 
         fake = FakeDokploy()
         project = fake.project_create({"name": "shop"})
@@ -103,7 +103,7 @@ class CheckConnectionTest(unittest.TestCase):
             def all(self):
                 return values
 
-        from apx_dokploy import connection
+        from apx_dokploy.client import connection
         from tests.fake import FakeApi
 
         fake = fake or FakeDokploy()
@@ -133,7 +133,7 @@ class CheckConnectionTest(unittest.TestCase):
     def test_an_unreachable_instance_is_an_error(self):
         from action_platform.core.exception import DeployError
 
-        from apx_dokploy import connection
+        from apx_dokploy.client import connection
 
         class Down:
             def get(self, *a, **k):

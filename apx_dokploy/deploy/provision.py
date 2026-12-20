@@ -6,8 +6,9 @@ import re
 
 from action_platform.runtime.logging import emit
 
-from apx_dokploy.abc import Api, Provisioner, Record
-from apx_dokploy.spec import Location, Spec
+from apx_dokploy.client.abc import Api, Record
+from apx_dokploy.deploy.abc import Provisioner
+from apx_dokploy.deploy.spec import Location, Spec
 
 
 class DokployProvisioner(Provisioner):

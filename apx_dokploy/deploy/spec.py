@@ -12,7 +12,7 @@ from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
 from action_platform.plugins import machine_env
 
-from apx_dokploy.settings import setting
+from apx_dokploy.client.settings import setting
 
 MANIFEST = "platform.toml"
 DEFAULT_PORT = 8000

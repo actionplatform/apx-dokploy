@@ -5,8 +5,9 @@ from __future__ import annotations
 from action_platform.core.exception import DeployError
 from action_platform.runtime.logging import emit
 
-from apx_dokploy.abc import Api, Domains, Record
-from apx_dokploy.spec import Spec
+from apx_dokploy.client.abc import Api, Record
+from apx_dokploy.deploy.spec import Spec
+from apx_dokploy.domain.abc import Domains
 
 
 class DokployDomains(Domains):

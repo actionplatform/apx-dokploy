@@ -16,10 +16,11 @@ from action_platform.abc import (
 )
 from action_platform.core.service_access import AccessError
 
-from apx_dokploy import cli, connection
-from apx_dokploy.access import DokployAccess
-from apx_dokploy.client import Dokploy
-from apx_dokploy.tools import register_tools
+from apx_dokploy.access.access import DokployAccess
+from apx_dokploy.client import connection
+from apx_dokploy.client.client import Dokploy
+from apx_dokploy.tools import cli
+from apx_dokploy.tools.tools import register_tools
 
 
 class DokployPlugin(Plugin):

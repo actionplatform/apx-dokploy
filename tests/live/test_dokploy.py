@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from action_platform.core.context import Context
 
-from apx_dokploy.target import DokployTarget
+from apx_dokploy.deploy.target import DokployTarget
 
 LIVE = bool(os.environ.get("DOKPLOY_URL") and os.environ.get("DOKPLOY_API_KEY"))
 IMAGE = "ghcr.io/actionplatform/web-go-gin"

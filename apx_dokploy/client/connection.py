@@ -9,8 +9,8 @@ from urllib.parse import urlsplit
 from action_platform.abc import ConnectionCheck, Options
 from action_platform.core.exception import DeployError
 
-from apx_dokploy.abc import Api
-from apx_dokploy.client import ApiError, Dokploy
+from apx_dokploy.client.abc import Api
+from apx_dokploy.client.client import ApiError, Dokploy
 
 
 def warning_of(url: str) -> str:

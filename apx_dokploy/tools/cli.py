@@ -6,8 +6,8 @@ from typing import Any
 
 import typer
 
-from apx_dokploy.settings import connect
-from apx_dokploy.tools import applications_of, deployments_of, projects_of
+from apx_dokploy.client.settings import connect
+from apx_dokploy.tools.tools import applications_of, deployments_of, projects_of
 
 app = typer.Typer(
     help="Dokploy: projects, applications, deployments.", no_args_is_help=True

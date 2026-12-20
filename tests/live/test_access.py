@@ -6,7 +6,7 @@ import unittest
 from action_platform.core.service_access import Grant, Op
 
 from apx_dokploy import DokployPlugin
-from apx_dokploy.access import DokployAccess
+from apx_dokploy.access.access import DokployAccess
 
 LIVE = bool(os.environ.get("DOKPLOY_URL") and os.environ.get("DOKPLOY_API_KEY"))
 THROWAWAY = "access-check@example.com"
