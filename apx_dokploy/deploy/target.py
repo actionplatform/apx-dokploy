@@ -35,43 +35,33 @@ a deploy job) or `DOKPLOY_API_KEY` on a machine.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from action_platform.abc import DeployTarget
 from action_platform.core.context import Check, Context, DeployResult, Diagnosis
 from action_platform.core.exception import DeployError
-from action_platform.runtime.logging import emit, logger
+from action_platform.runtime.logging import logger
 
-from apx_dokploy.abc import (
-    Api,
-    Deployments,
-    Domains,
-    Health,
-    Provisioner,
-    Readiness,
-    Record,
-    Registry,
+from apx_dokploy.client.abc import Record
+from apx_dokploy.client.client import Dokploy
+from apx_dokploy.deploy.abc import Health, Readiness, Registry
+from apx_dokploy.deploy.checks import (
+    ApiCheck,
+    ApplicationCheck,
+    ImageCheck,
+    SettingsCheck,
 )
-from apx_dokploy.checks import ApiCheck, ApplicationCheck, ImageCheck, SettingsCheck
-from apx_dokploy.client import Dokploy
-from apx_dokploy.deployments import DokployDeployments
-from apx_dokploy.domains import DokployDomains
-from apx_dokploy.health import HttpHealth
-from apx_dokploy.provision import DokployProvisioner
-from apx_dokploy.registry import OciRegistry
-from apx_dokploy.spec import Options, Spec
-
-
-@dataclass(frozen=True)
-class Parts:
-    """Every responsibility wired to one instance."""
-
-    api: Api
-    provisioner: Provisioner
-    domains: Domains
-    deployments: Deployments
+from apx_dokploy.deploy.deployments import DokployDeployments
+from apx_dokploy.deploy.flow import ship
+from apx_dokploy.deploy.health import HttpHealth
+from apx_dokploy.deploy.parts import Parts
+from apx_dokploy.deploy.provision import DokployProvisioner
+from apx_dokploy.deploy.registry import OciRegistry
+from apx_dokploy.deploy.spec import Options, Spec
+from apx_dokploy.deploy.status import diagnosis_of, is_deployed
+from apx_dokploy.domain.domains import DokployDomains
 
 
 class DokployTarget(DeployTarget):
@@ -188,48 +178,7 @@ class DokployTarget(DeployTarget):
             if image.blocking:
                 raise DeployError(f"{image.detail}: {image.fix}")
 
-        app = parts.provisioner.ensure(spec)
-
-        for extra in parts.provisioner.duplicates(spec):
-            emit(
-                f"dokploy: {parts.provisioner.locate(spec)}/{spec.application} also holds application {extra['applicationId']}; "
-                f"deploying {app['applicationId']}, delete the other in Dokploy"
-            )
-
-        parts.domains.ensure(app, spec)
-        parts.deployments.start(app, spec)
-        status = parts.deployments.wait(app)
-        ok = status == "done"
-        reason = None if ok else parts.deployments.failure(app)
-        url = parts.domains.url_of(app)
-
-        if ok and url and spec.health:
-            unhealthy = self.health.answers(
-                url.rstrip("/") + spec.health, alive=spec.alive
-            )
-
-            if unhealthy:
-                ok, status, reason = False, "unhealthy", unhealthy
-
-        if reason:
-            emit(f"dokploy: {reason}")
-        logger.info(
-            "dokploy: %s %s to %s",
-            spec.version,
-            "deployed" if ok else "failed",
-            spec.stage,
-        )
-
-        return DeployResult(
-            ok=ok,
-            target=self.name,
-            version=spec.version,
-            url=url,
-            error=None
-            if ok
-            else f"dokploy deployment ended {status}"
-            + (f": {reason.splitlines()[0]}" if reason else ""),
-        )
+        return ship(parts, self.health, spec, self.name)
 
     def rollback(self, ctx: Context, to_version: str | None = None) -> None:
         spec = self.spec(ctx)
@@ -269,28 +218,7 @@ class DokployTarget(DeployTarget):
         if app is None:
             return Diagnosis(ok=False, target=self.name, status="missing")
 
-        status = str(app.get("applicationStatus") or "unknown")
-        image = str(app.get("dockerImage") or "")
-        ref = str(app.get("customGitBranch") or "")
-
-        if app.get("sourceType") == "git":
-            version = ref.lstrip("v") or None
-        else:
-            version = image.rsplit(":", 1)[1] if ":" in image else None
-
-        return Diagnosis(
-            ok=status == "done",
-            target=self.name,
-            status=status,
-            version=version,
-            url=parts.domains.url_of(app),
-            details={
-                "application": app["appName"],
-                "image": image or ref,
-                "project": where.project,
-                "environment": where.environment,
-            },
-        )
+        return diagnosis_of(self.name, app, where, parts.domains.url_of(app))
 
     def delete(self, ctx: Context) -> None:
         spec = self.spec(ctx)
@@ -304,12 +232,7 @@ class DokployTarget(DeployTarget):
         if app is None:
             return False
 
-        if app.get("sourceType") == "git":
-            deployed = str(app.get("customGitBranch") or "").lstrip("v") == version
-        else:
-            deployed = str(app.get("dockerImage") or "").endswith(f":{version}")
-
-        return deployed and app.get("applicationStatus") == "done"
+        return is_deployed(app, version)
 
     def url(self, version: str, stage: str | None = None) -> str | None:
         spec = self._spec_for(stage)

@@ -9,7 +9,7 @@ from urllib import error, parse, request
 
 from action_platform.core.exception import DeployError
 
-from apx_dokploy.abc import Registry
+from apx_dokploy.deploy.abc import Registry
 
 TIMEOUT = 30
 MANIFEST_TYPES = ", ".join(

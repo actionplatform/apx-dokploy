@@ -1,8 +1,8 @@
 import unittest
 from dataclasses import replace
 
-from apx_dokploy.target import DokployTarget
-from tests.test_target import TargetCase
+from apx_dokploy.deploy.target import DokployTarget
+from tests.deploy.test_target import TargetCase
 
 
 class HierarchyCase(TargetCase):

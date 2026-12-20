@@ -8,8 +8,8 @@ from action_platform.core.security import destination
 from action_platform.core.security.destination import NetworkPolicy
 from action_platform.plugins import FileOptions
 
-from apx_dokploy import settings
-from apx_dokploy.settings import setting
+from apx_dokploy.client import settings
+from apx_dokploy.client.settings import setting
 
 PLAIN = {"DOKPLOY_URL": "https://worker.test", "DOKPLOY_API_KEY": "worker-key"}
 

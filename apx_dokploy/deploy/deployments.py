@@ -7,9 +7,10 @@ import time
 from action_platform.core.exception import DeployError
 from action_platform.runtime.logging import emit
 
-from apx_dokploy.abc import Api, Deployments, Record
-from apx_dokploy.registry import host_of
-from apx_dokploy.spec import Source, Spec
+from apx_dokploy.client.abc import Api, Record
+from apx_dokploy.deploy.abc import Deployments
+from apx_dokploy.deploy.registry import host_of
+from apx_dokploy.deploy.spec import Source, Spec
 
 POLL = 5
 WAIT = 900

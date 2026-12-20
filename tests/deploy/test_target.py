@@ -8,10 +8,9 @@ from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
 from action_platform.plugins.options import FileOptions
 
-from apx_dokploy import deployments, health, registry
-from apx_dokploy import target as target_module
-from apx_dokploy.client import Dokploy
-from apx_dokploy.target import DokployTarget
+from apx_dokploy.client.client import Dokploy
+from apx_dokploy.deploy import deployments, flow, health, registry
+from apx_dokploy.deploy.target import DokployTarget
 from tests.fake import FakeDokploy
 
 MANIFEST = """
@@ -250,7 +249,7 @@ class DeployTest(TargetCase):
     def test_failed_deployment_is_reported_with_its_reason(self):
         self.fake.deploy_ends = "error"
 
-        with mock.patch.object(target_module, "emit") as said:
+        with mock.patch.object(flow, "emit") as said:
             result = DokployTarget().deploy(self.ctx())
 
         self.assertFalse(result.ok)
@@ -581,7 +580,7 @@ class PartsTest(TargetCase):
     def test_one_responsibility_is_swapped_without_touching_the_rest(self):
         from dataclasses import replace as swap
 
-        from apx_dokploy.abc import Deployments
+        from apx_dokploy.deploy.abc import Deployments
 
         class Instant(Deployments):
             def start(self, app, spec):

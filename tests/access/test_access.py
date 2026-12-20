@@ -11,7 +11,7 @@ from action_platform.core.service_access import (
 from action_platform.testing.access import MemoryDirectory
 
 from apx_dokploy import DokployPlugin
-from apx_dokploy.access import DokployAccess
+from apx_dokploy.access.access import DokployAccess
 from tests.fake import FakeApi, FakeDokploy
 
 ANA = Person("ana@acme.dev", "u-ana", "Ana", "owner", ("platform",))

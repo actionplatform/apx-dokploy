@@ -7,7 +7,7 @@ from typing import Annotated, Any, Optional
 from action_platform.mcp.annotations import READ_ONLY
 from pydantic import BaseModel, Field
 
-from apx_dokploy.settings import connect
+from apx_dokploy.client.settings import connect
 
 
 class Project(BaseModel):

@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Any
 from urllib import parse
 
-from apx_dokploy.abc import Api
-from apx_dokploy.client import ApiError
+from apx_dokploy.client.abc import Api
+from apx_dokploy.client.client import ApiError
 
 
 class FakeDokploy:
