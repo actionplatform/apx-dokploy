@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.11.3 — 2026-12-20
+
+### Refactoring
+- group the modules into one package per context (#94)
+
+### Chores
+- conform to the library standard (#91)
+
 ## v0.11.2 — 2026-12-19
 
 ### Bug Fixes
