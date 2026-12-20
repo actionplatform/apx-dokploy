@@ -15,7 +15,7 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 authors = [{ name = "Action Platform", email = "cloud@actionplatform.io" }]
-dependencies = ["action-platform>=0.61.0"]
+dependencies = ["action-platform>=0.61.0", "httpx>=0.27"]
 
 [project.urls]
 Repository = "https://github.com/actionplatform/apx-dokploy"

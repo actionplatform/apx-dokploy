@@ -5,8 +5,9 @@ from __future__ import annotations
 import base64
 import json
 import re
-from urllib import error, parse, request
+from urllib import parse
 
+import httpx
 from action_platform.core.exception import DeployError
 
 from apx_dokploy.deploy.abc import Registry
@@ -86,19 +87,21 @@ def _split(image: str) -> tuple[str, str]:
 
 
 def _head(target: str, authorization: str | None) -> tuple[int, str]:
-    req = request.Request(target, method="HEAD")
-    req.add_header("accept", MANIFEST_TYPES)
+    headers = {"accept": MANIFEST_TYPES}
 
     if authorization:
-        req.add_header("authorization", authorization)
+        headers["authorization"] = authorization
 
     try:
-        with request.urlopen(req, timeout=TIMEOUT) as response:
-            return response.status, ""
-    except error.HTTPError as e:
-        return e.code, e.headers.get("www-authenticate", "")
-    except (error.URLError, TimeoutError) as e:
+        with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
+            response = client.head(target, headers=headers)
+    except httpx.HTTPError as e:
         raise DeployError(f"registry unreachable: {e}") from e
+
+    if response.status_code >= 400:
+        return response.status_code, response.headers.get("www-authenticate", "")
+
+    return response.status_code, ""
 
 
 def _token(challenge: str, basic: str | None) -> str:
@@ -109,17 +112,18 @@ def _token(challenge: str, basic: str | None) -> str:
         raise DeployError(f"registry challenge not understood: {challenge}")
 
     query = {k: v for k, v in fields.items() if k in ("service", "scope")}
-    req = request.Request(f"{realm}?{parse.urlencode(query)}")
-
-    if basic:
-        req.add_header("authorization", f"Basic {basic}")
+    headers = {"authorization": f"Basic {basic}"} if basic else {}
 
     try:
-        with request.urlopen(req, timeout=TIMEOUT) as response:
-            data = json.loads(response.read().decode())
-    except error.HTTPError as e:
+        with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
+            response = client.get(f"{realm}?{parse.urlencode(query)}", headers=headers)
+            response.raise_for_status()
+            data = json.loads(response.text)
+    except httpx.HTTPStatusError as e:
         raise RegistryDenied(
-            f"registry token refused ({e.code}): check the credentials"
+            f"registry token refused ({e.response.status_code}): check the credentials"
         ) from e
+    except httpx.HTTPError as e:
+        raise DeployError(f"registry unreachable: {e}") from e
 
     return data.get("token") or data.get("access_token") or ""
