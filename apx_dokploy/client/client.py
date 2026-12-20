@@ -1,11 +1,12 @@
-"""The Dokploy REST API (`/api/<router>.<procedure>`, `x-api-key`) — plain urllib, no client library."""
+"""The Dokploy REST API (`/api/<router>.<procedure>`, `x-api-key`) over httpx."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
-from urllib import error, parse, request
+from urllib import parse
 
+import httpx
 from action_platform.core.exception import DeployError
 
 from apx_dokploy.client.abc import Api
@@ -44,20 +45,16 @@ class Dokploy(Api):
         return self._send("POST", f"{self.url}/api/{procedure}", body or {})
 
     def _send(self, method: str, target: str, body: dict[str, Any] | None) -> Any:
-        data = json.dumps(body).encode() if body is not None else None
-        req = request.Request(target, data=data, method=method)
-        req.add_header("x-api-key", self.api_key)
-        req.add_header("accept", "application/json")
-
-        if data is not None:
-            req.add_header("content-type", "application/json")
+        headers = {"x-api-key": self.api_key, "accept": "application/json"}
 
         try:
-            with request.urlopen(req, timeout=TIMEOUT) as response:
-                text = response.read().decode(errors="replace")
-        except error.HTTPError as e:
-            raise ApiError(e.code, e.read().decode(errors="replace")[:500]) from e
-        except (error.URLError, TimeoutError) as e:
+            with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
+                response = client.request(method, target, json=body, headers=headers)
+                response.raise_for_status()
+                text = response.text
+        except httpx.HTTPStatusError as e:
+            raise ApiError(e.response.status_code, e.response.text[:500]) from e
+        except httpx.HTTPError as e:
             raise DeployError(f"dokploy unreachable at {self.url}: {e}") from e
 
         return json.loads(text) if text.strip() else None
