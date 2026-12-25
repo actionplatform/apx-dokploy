@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.11.5 — 2026-12-25
+
+### Bug Fixes
+- send watchPaths with saveGitProvider and skip the generated domain for a worker (#99) (#100)
+
 ## v0.11.4 — 2026-12-20
 
 ### Refactoring
