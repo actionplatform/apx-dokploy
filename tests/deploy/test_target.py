@@ -395,6 +395,20 @@ class SourceTest(TargetCase):
         self.assertEqual(build["buildType"], "dockerfile")
         self.assertEqual(build["dockerfile"], "Dockerfile")
 
+    def test_the_git_provider_is_saved_with_empty_watch_paths(self):
+        self.target().deploy(self.ctx())
+
+        (git,) = self.calls("application.saveGitProvider")
+
+        self.assertEqual(git["watchPaths"], [])
+
+    def test_a_worker_gets_no_generated_domain(self):
+        result = DokployTarget(health="", source={"provider": "git"}).deploy(self.ctx())
+
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual(self.calls("domain.generateDomain"), [])
+        self.assertEqual(self.calls("domain.create"), [])
+
     def test_the_branch_dockerfile_context_and_key_are_options(self):
         self.target(
             url="git@github.com:acme/shop.git",

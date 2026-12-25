@@ -15,14 +15,14 @@ class DokployDomains(Domains):
         self.api = api
 
     def ensure(self, app: Record, spec: Spec) -> None:
-        """Without `[deploy.domains]` for the scope, and while the application has none, Dokploy generates `<app>.<ip>.traefik.me` (plain HTTP)."""
+        """Without `[deploy.domains]` for the scope, and while an application that serves HTTP has none, Dokploy generates `<app>.<ip>.traefik.me` (plain HTTP); a worker (`health = ""`) gets none."""
         host = spec.domain
         existing = self._of(app)
 
         if host:
             if any(d.get("host") == host for d in existing):
                 return
-        elif existing:
+        elif existing or not spec.health:
             return
         else:
             host = str(

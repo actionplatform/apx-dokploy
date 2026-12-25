@@ -109,6 +109,7 @@ class FakeDokploy:
         app["customGitUrl"] = body["customGitUrl"]
         app["customGitBranch"] = body["customGitBranch"]
         app["customGitSSHKeyId"] = body["customGitSSHKeyId"]
+        app["watchPaths"] = body["watchPaths"]
 
         return app
 
