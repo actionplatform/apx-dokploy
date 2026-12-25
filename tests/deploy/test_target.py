@@ -409,6 +409,13 @@ class SourceTest(TargetCase):
         self.assertEqual(self.calls("domain.generateDomain"), [])
         self.assertEqual(self.calls("domain.create"), [])
 
+    def test_a_declared_port_keeps_the_generated_domain_without_a_health_route(self):
+        DokployTarget(health="", port=8080, source={"provider": "git"}).deploy(
+            self.ctx()
+        )
+
+        self.assertEqual(len(self.calls("domain.generateDomain")), 1)
+
     def test_the_branch_dockerfile_context_and_key_are_options(self):
         self.target(
             url="git@github.com:acme/shop.git",
