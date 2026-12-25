@@ -331,6 +331,46 @@ class DeployTest(TargetCase):
         self.assertIn("AP_RUNTIME_TOKEN", printed)
         self.assertNotIn("apsr_secret", printed)
 
+    def test_apply_environment_writes_over_the_current_env_without_deploying(self):
+        DokployTarget().deploy(self.ctx())
+        app = self.fake.projects[0]["environments"][1]["applications"][0]
+        app["env"] = "LOG_LEVEL=info\nAP_API_URL=old"
+        self.fake.calls.clear()
+
+        DokployTarget().apply_environment(
+            self.ctx(), {"AP_API_URL": "https://platform.test", "AP_RUNTIME_TOKEN": "t"}
+        )
+
+        self.assertEqual(
+            app["env"],
+            "LOG_LEVEL=info\nAP_API_URL=https://platform.test\nAP_RUNTIME_TOKEN=t",
+        )
+        self.assertEqual(
+            [c[1] for c in self.fake.writes()], ["application.saveEnvironment"]
+        )
+
+    def test_apply_environment_creates_the_application_when_missing(self):
+        DokployTarget().apply_environment(self.ctx(), {"AP_RUNTIME_TOKEN": "t"})
+        app = self.fake.projects[0]["environments"][1]["applications"][0]
+
+        self.assertEqual(app["env"], "AP_RUNTIME_TOKEN=t")
+        self.assertNotIn("application.deploy", [c[1] for c in self.fake.calls])
+
+    def test_apply_environment_without_variables_calls_nothing(self):
+        DokployTarget().apply_environment(self.ctx(), {})
+
+        self.assertEqual(self.fake.calls, [])
+
+    def test_apply_environment_names_the_variables_never_their_values(self):
+        with mock.patch.object(deployments, "emit") as emitted:
+            DokployTarget().apply_environment(
+                self.ctx(), {"AP_RUNTIME_TOKEN": "apsr_secret"}
+            )
+
+        printed = " ".join(str(c) for c in emitted.call_args_list)
+        self.assertIn("AP_RUNTIME_TOKEN", printed)
+        self.assertNotIn("apsr_secret", printed)
+
     def test_without_deploy_env_the_application_env_is_left_alone(self):
         DokployTarget().deploy(self.ctx())
 
@@ -606,6 +646,9 @@ class PartsTest(TargetCase):
         class Instant(Deployments):
             def start(self, app, spec):
                 self.started = spec.reference
+
+            def environment(self, app, variables):
+                return None
 
             def wait(self, app):
                 return "done"

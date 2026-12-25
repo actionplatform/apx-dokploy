@@ -31,17 +31,8 @@ class DokployDeployments(Deployments):
         emit(f"dokploy: {app['appName']} <- {spec.reference}")
 
         if spec.env:
-            self.api.post(
-                "application.saveEnvironment",
-                {
-                    "applicationId": app["applicationId"],
-                    "env": merged(str(app.get("env") or ""), spec.env),
-                    "buildArgs": app.get("buildArgs") or "",
-                    "buildSecrets": app.get("buildSecrets") or "",
-                    "createEnvFile": bool(app.get("createEnvFile", True)),
-                },
-            )
-            emit(f"dokploy: {app['appName']} env {', '.join(sorted(spec.env))}")
+            self.environment(app, spec.env)
+
         self.api.post(
             "application.deploy",
             {
@@ -50,6 +41,19 @@ class DokployDeployments(Deployments):
                 "description": f"action-platform deploy of {spec.version} to {spec.stage}",
             },
         )
+
+    def environment(self, app: Record, variables: dict[str, str]) -> None:
+        self.api.post(
+            "application.saveEnvironment",
+            {
+                "applicationId": app["applicationId"],
+                "env": merged(str(app.get("env") or ""), variables),
+                "buildArgs": app.get("buildArgs") or "",
+                "buildSecrets": app.get("buildSecrets") or "",
+                "createEnvFile": bool(app.get("createEnvFile", True)),
+            },
+        )
+        emit(f"dokploy: {app['appName']} env {', '.join(sorted(variables))}")
 
     def _image(self, app: Record, spec: Spec) -> None:
         self.api.post(

@@ -57,6 +57,10 @@ class Deployments(ABC):
         """Point the application at `spec.reference` and ask for a deployment."""
 
     @abstractmethod
+    def environment(self, app: Record, variables: dict[str, str]) -> None:
+        """Write `variables` over the application's environment without deploying."""
+
+    @abstractmethod
     def wait(self, app: Record) -> str:
         """Block until the deployment ends; its final status."""
 
