@@ -107,6 +107,17 @@ class DokployTarget(DeployTarget):
         """Merge `variables` into the application environment this deploy writes before it starts."""
         self.options = replace(self.options, env={**self.options.env, **variables})
 
+    def apply_environment(self, ctx: Context, variables: dict[str, str]) -> None:
+        """Write `variables` over the application's current environment now, without deploying: what a target run by a CI job needs."""
+        if not variables:
+            return
+
+        spec = self.spec(ctx)
+        parts = self.parts(spec)
+        app = parts.provisioner.ensure(spec)
+
+        parts.deployments.environment(app, dict(variables))
+
     def spec(self, ctx: Context) -> Spec:
         self._last = ctx
 
