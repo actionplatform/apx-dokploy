@@ -23,7 +23,7 @@ class LiveDokployTest(unittest.TestCase):
         (root / "platform.toml").write_text(
             '[project]\nname = "live-check"\n\n[deploy]\ntarget = "dokploy"\n'
         )
-        self.target = DokployTarget(image=IMAGE, health="")
+        self.target = DokployTarget(image=IMAGE, health="", port=8080)
         self.ctx = Context(repo_root=root, stage="ci", next_version=VERSION)
 
     def test_two_deploys_keep_one_application_and_delete_clears_the_project(self):

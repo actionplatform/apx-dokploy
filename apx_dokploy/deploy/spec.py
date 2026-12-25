@@ -112,6 +112,7 @@ class Spec:
     alive: bool = False
     env: dict[str, str] = field(default_factory=dict)
     source: Source | None = None
+    serves: bool = True
 
     @classmethod
     def of(cls, ctx: Context, options: Options) -> Spec:
@@ -130,6 +131,9 @@ class Spec:
         )
         dockerfile = source.dockerfile if source else "Dockerfile"
 
+        declared = options.port or exposed(ctx, dockerfile)
+        port = int(declared or DEFAULT_PORT)
+
         return cls(
             stage=stage,
             version=ctx.next_version,
@@ -140,7 +144,7 @@ class Spec:
             environment=environment,
             legacy=Location(home, stage),
             application=options.application or name,
-            port=int(options.port or exposed(ctx, dockerfile) or DEFAULT_PORT),
+            port=port,
             domains=dict(options.domains),
             registry_username=setting(
                 "registry_username", options.registry_username, ctx.env
@@ -152,6 +156,7 @@ class Spec:
             alive=options.health is None,
             env={str(k): str(v) for k, v in options.env.items()},
             source=source,
+            serves=bool(declared) or options.health != "",
         )
 
     @property

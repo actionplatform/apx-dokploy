@@ -75,6 +75,7 @@ class DokployDeployments(Deployments):
                 "customGitBuildPath": source.context,
                 "customGitSSHKeyId": source.ssh_key_id,
                 "enableSubmodules": False,
+                "watchPaths": [],
             },
         )
         self.api.post(
