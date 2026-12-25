@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.12.0 — 2026-12-25
+
+### Features
+- **deploy:** apply the workload environment without deploying (#102) (#103)
+
 ## v0.11.5 — 2026-12-25
 
 ### Bug Fixes
