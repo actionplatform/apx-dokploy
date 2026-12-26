@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.12.1 — 2026-12-26
+
+### Features
+- **domain:** bind the manual domains the platform hands a deploy (#105) (#106)
+
 ## v0.12.0 — 2026-12-25
 
 ### Features
