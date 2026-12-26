@@ -9,6 +9,7 @@ from apx_dokploy.client.abc import Record
 from apx_dokploy.deploy.abc import Health
 from apx_dokploy.deploy.parts import Parts
 from apx_dokploy.deploy.spec import Spec
+from apx_dokploy.deploy.status import is_deployed
 
 
 def warn_duplicates(parts: Parts, spec: Spec, app: Record) -> None:
@@ -30,7 +31,7 @@ def settle(
     status = parts.deployments.wait(app)
     ok = status == "done"
     reason = None if ok else parts.deployments.failure(app)
-    url = parts.domains.url_of(app)
+    url = parts.domains.url_of(app, spec.borrowed)
 
     if ok and url and spec.health:
         unhealthy = health.answers(url.rstrip("/") + spec.health, alive=spec.alive)
@@ -65,10 +66,39 @@ def ship(parts: Parts, health: Health, spec: Spec, name: str) -> DeployResult:
         spec.stage,
     )
 
-    return DeployResult(
+    result = DeployResult(
         ok=ok,
         target=name,
         version=spec.version,
         url=url,
         error=None if ok else failure_of(status, reason),
     )
+
+    return bound(parts, spec, app, result) if ok else result
+
+
+def bound(parts: Parts, spec: Spec, app: Record, result: DeployResult) -> DeployResult:
+    """`result` with the bindings of the hostnames the platform handed."""
+    bindings = parts.domains.bind(app, spec)
+
+    if bindings:
+        result.domains = bindings
+
+    return result
+
+
+def rebind(parts: Parts, spec: Spec, name: str) -> DeployResult | None:
+    """Answer the bindings of the version that already runs, without deploying it again; None when the application has to be deployed."""
+    app = parts.provisioner.find(spec)
+
+    if app is None or not is_deployed(app, spec.version):
+        return None
+
+    url = parts.domains.url_of(app, spec.borrowed)
+
+    if url is None:
+        return None
+
+    result = DeployResult(ok=True, target=name, version=spec.version, url=url)
+
+    return bound(parts, spec, app, result)

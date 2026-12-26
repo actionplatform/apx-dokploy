@@ -22,7 +22,7 @@
 
     [deploy.domains]                        # optional: without one, Dokploy generates
     prod = "shop.example.com"               # <app>.<server ip>.traefik.me (plain HTTP)
-    dev = "shop-dev.example.com"
+    dev = "shop-dev.example.com"            # a domain added on the platform needs no entry here
 
     [deploy.environments]                   # optional: scope -> Dokploy environment name
     prod = "production"                     # a scope without an entry keeps its own name
@@ -54,7 +54,7 @@ from apx_dokploy.deploy.checks import (
     SettingsCheck,
 )
 from apx_dokploy.deploy.deployments import DokployDeployments
-from apx_dokploy.deploy.flow import ship
+from apx_dokploy.deploy.flow import rebind, ship
 from apx_dokploy.deploy.health import HttpHealth
 from apx_dokploy.deploy.parts import Parts
 from apx_dokploy.deploy.provision import DokployProvisioner
@@ -183,6 +183,12 @@ class DokployTarget(DeployTarget):
         spec = self.spec(ctx)
         parts = self.parts(spec)
 
+        if getattr(ctx, "bind_only", False) and spec.hostnames:
+            answered = rebind(parts, spec, self.name)
+
+            if answered is not None:
+                return answered
+
         if spec.source is None:
             image = ImageCheck(self.registry).run(spec)
 
@@ -229,7 +235,9 @@ class DokployTarget(DeployTarget):
         if app is None:
             return Diagnosis(ok=False, target=self.name, status="missing")
 
-        return diagnosis_of(self.name, app, where, parts.domains.url_of(app))
+        return diagnosis_of(
+            self.name, app, where, parts.domains.url_of(app, spec.borrowed)
+        )
 
     def delete(self, ctx: Context) -> None:
         spec = self.spec(ctx)
@@ -254,7 +262,7 @@ class DokployTarget(DeployTarget):
         except DeployError:
             return None
 
-        return parts.domains.url_of(app) if app else None
+        return parts.domains.url_of(app, spec.borrowed) if app else None
 
     def _application(self, stage: str | None) -> Record | None:
         spec = self._spec_for(stage)
