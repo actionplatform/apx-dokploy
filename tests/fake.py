@@ -14,6 +14,7 @@ class FakeDokploy:
         self.projects: list[dict[str, Any]] = []
         self.domains: dict[str, list[dict[str, Any]]] = {}
         self.deployments: dict[str, list[dict[str, Any]]] = {}
+        self.resolves: dict[str, str] = {}
         self.calls: list[tuple[str, str, Any]] = []
         self.deploy_ends = deploy_ends
         self.keys = {"good"}
@@ -185,9 +186,40 @@ class FakeDokploy:
         return f"{body['appName']}-1a2b3c-203-0-113-7.traefik.me"
 
     def domain_create(self, body: dict) -> dict:
-        self.domains.setdefault(body["applicationId"], []).append(body)
+        held = self.domains.setdefault(body["applicationId"], [])
+        domain = {**body, "domainId": f"{body['applicationId']}-{len(held) + 1}"}
+        held.append(domain)
 
-        return body
+        return domain
+
+    def domain_update(self, body: dict) -> dict:
+        domain = next(
+            d
+            for held in self.domains.values()
+            for d in held
+            if d["domainId"] == body["domainId"]
+        )
+        domain.update(body)
+
+        return domain
+
+    def domain_validateDomain(self, body: dict) -> dict:
+        found = self.resolves.get(body["domain"])
+
+        if found is None:
+            return {"isValid": False, "error": "queryA ENOTFOUND"}
+
+        if found != body["serverIp"]:
+            return {
+                "isValid": True,
+                "ipMismatch": True,
+                "error": f"Domain resolves to {found}",
+            }
+
+        return {"isValid": True, "resolvedIp": found}
+
+    def settings_getIp(self, _: dict) -> str:
+        return "203.0.113.7"
 
     def _env(self, environment_id: str) -> dict:
         for p in self.projects:

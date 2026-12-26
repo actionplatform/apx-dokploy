@@ -113,6 +113,7 @@ class Spec:
     env: dict[str, str] = field(default_factory=dict)
     source: Source | None = None
     serves: bool = True
+    hostnames: tuple[str, ...] = ()
 
     @classmethod
     def of(cls, ctx: Context, options: Options) -> Spec:
@@ -157,6 +158,7 @@ class Spec:
             env={str(k): str(v) for k, v in options.env.items()},
             source=source,
             serves=bool(declared) or options.health != "",
+            hostnames=_hostnames(ctx),
         )
 
     @property
@@ -188,6 +190,18 @@ class Spec:
     @property
     def domain(self) -> str | None:
         return self.domains.get(self.stage)
+
+    @property
+    def borrowed(self) -> set[str]:
+        """The handed hostnames `[deploy.domains]` does not name: never the application's own address."""
+        return set(self.hostnames) - {self.domain}
+
+
+def _hostnames(ctx: Context) -> tuple[str, ...]:
+    """The scope's manual domains the platform hands the deploy; none from an action-platform before them."""
+    handed = getattr(ctx, "hostnames", None) or ()
+
+    return tuple(dict.fromkeys(h.lower().rstrip(".") for h in handed if h))
 
 
 def _read(ctx: Context, name: str) -> str | None:

@@ -84,6 +84,16 @@ prod = "production"                      # a scope without an entry keeps its ow
 LOG_LEVEL = "info"                       # over what it already has
 ```
 
+### Domains added on the platform
+
+A domain added under **Services → Domains** needs nothing in `platform.toml`: every deploy to its scope is handed the hostname and binds it to the application, next to its own address.
+
+1. The deploy creates the domain in Dokploy on the application's port, over plain HTTP, and answers it `pending` with the server's IP, which the platform writes as the hostname's record.
+2. The platform asks again a minute later, with backoff. Once Dokploy sees the hostname reach the server, the domain moves to HTTPS with a Let's Encrypt certificate and is answered `active`. These retries do not deploy the application again.
+3. A hostname Dokploy refuses is answered `failed` with the reason and never fails the deploy.
+
+The deploy URL stays the host of `[deploy.domains]`, or the one Dokploy generates. An application that serves no port gets no domain. A domain removed on the platform stays in Dokploy, without its record, until it is deleted there.
+
 ### Build from git
 
 By default the CI publishes the image and Dokploy pulls it. A team that builds on the Dokploy host sets a source, and the deploy of a tag builds from git instead:
