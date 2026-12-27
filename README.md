@@ -149,7 +149,7 @@ Plugin options (Plugins → Dokploy → Configure on the platform; on a machine,
 |---|---|---|
 | `url` | `DOKPLOY_URL` | where the dashboard answers. Order on a machine: `[deploy]`, `AP_DOKPLOY_URL`, `DOKPLOY_URL`, the options file |
 | `api_key` | `DOKPLOY_API_KEY` | Settings → API Keys in Dokploy. Never in `platform.toml` |
-| `registry_username`, `registry_password` | `AP_DOKPLOY_REGISTRY_*` | only for a private image; a GitHub token with `read:packages` for ghcr.io |
+| `registry_username`, `registry_password` | `AP_DOKPLOY_REGISTRY_*` | only for a private image; a GitHub token with `read:packages` for ghcr.io. `dokploy/compose` asks the registry without them first |
 
 A deploy job carries the options as `AP_DOKPLOY_<KEY>`. None of them names the Dokploy project: it comes from the platform project of the app, which the job receives as `AP_APP=<org>/<project>/<app>`.
 
