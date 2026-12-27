@@ -95,6 +95,23 @@ A domain added under **Services → Domains** needs nothing in `platform.toml`: 
 
 The deploy URL stays the host of `[deploy.domains]`, or the one Dokploy generates. An application that serves no port gets no domain. A domain removed on the platform stays in Dokploy, without its record, until it is deleted there.
 
+### Proxy options
+
+The [proxy options](https://github.com/actionplatform/action-platform/blob/master/docs/concept_scopes.md#proxy-options) of the scope are applied on every deploy, once the new version runs, and again when a hostname is bound:
+
+| Option | In the application's Traefik file |
+|---|---|
+| `protocol` | the scheme of every service: `http://` or `h2c://` |
+| `connect_timeout` | `dialTimeout` of a transport of the application's own |
+| `response_timeout` | `responseHeaderTimeout` of the same transport |
+
+- The plugin reads the file with `application.readTraefikConfig` and writes it with `application.updateTraefikConfig`, only when something changes. The API key needs the permission to read and write Traefik files, which an owner or an admin has. An option that cannot be applied fails the deploy.
+- An option cleared on the scope is undone on the next deploy. A scope that never set one is left as it is, with whatever was written in Dokploy.
+- With `h2c`, the two timeouts take effect from Traefik 3.8; earlier versions ignore them there.
+- **Not covered:** the read timeout of the entrypoint (`respondingTimeouts.readTimeout`, 60 seconds by default). Traefik has it per entrypoint, shared by every application of the server, so the plugin never changes it. A client stream or an upload that lasts longer needs it raised in Dokploy's Traefik settings.
+- `dokploy/compose` does not apply them: a compose service keeps its own domains and routes in Dokploy.
+- `health` is asked over the same route. A gRPC server that answers no plain GET needs `health = ""`.
+
 ### Build from git
 
 By default the CI publishes the image and Dokploy pulls it. A team that builds on the Dokploy host sets a source, and the deploy of a tag builds from git instead:
