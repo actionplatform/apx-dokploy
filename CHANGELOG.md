@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.13.0 — 2026-12-27
+
+### Features
+- **compose:** deploy a release to a Dokploy compose service (#108) (#109)
+
 ## v0.12.1 — 2026-12-26
 
 ### Features
