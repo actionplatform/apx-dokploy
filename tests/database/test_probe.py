@@ -66,6 +66,10 @@ class ProbeTest(unittest.TestCase):
             self.ask(b"", b"S", STARTING, b"S", NO_ENTRY, seconds=5), "tls"
         )
 
+    def test_a_plaintext_session_without_an_answer_proves_nothing(self):
+        self.assertEqual(self.ask(b"S", b""), "none")
+        self.assertEqual(self.ask(b"S", b"", b"S", NO_ENTRY, seconds=5), "tls")
+
     def test_silence_is_none(self):
         self.assertEqual(self.ask(b""), "none")
         self.server.listener.close()

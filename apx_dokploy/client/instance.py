@@ -47,9 +47,19 @@ def address_of(api: Api, record: Record) -> str:
 
 def is_public(address: str) -> bool:
     try:
-        return ipaddress.ip_address(address).is_global
+        return "%" not in address and ipaddress.ip_address(address).is_global
     except ValueError:
         return False
+
+
+def is_within(address: str, blocks: Iterable[str]) -> bool:
+    """Whether one of the CIDR `blocks` holds the address; a host name is in none."""
+    try:
+        found = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+
+    return any(found in ipaddress.ip_network(block) for block in blocks)
 
 
 def blocks_of(addresses: Iterable[str]) -> tuple[str, ...]:

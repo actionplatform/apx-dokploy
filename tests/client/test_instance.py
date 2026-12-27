@@ -1,6 +1,6 @@
 import unittest
 
-from apx_dokploy.client.instance import blocks_of, network_of
+from apx_dokploy.client.instance import blocks_of, is_within, network_of
 
 
 class NetworkTest(unittest.TestCase):
@@ -35,8 +35,13 @@ class BlocksTest(unittest.TestCase):
         )
 
     def test_any_that_is_not_public_is_none_at_all(self):
-        for address in ("", "10.0.0.4", "server.test"):
+        for address in ("", "10.0.0.4", "server.test", "2606:4700::7%x"):
             self.assertEqual(blocks_of(["8.8.8.8", address]), ())
+
+    def test_an_address_within_a_block(self):
+        self.assertTrue(is_within("8.8.8.8", ["2606:4700::/32", "8.8.8.0/24"]))
+        self.assertFalse(is_within("8.8.4.4", ["8.8.8.0/24"]))
+        self.assertFalse(is_within("server.test", ["8.8.8.0/24"]))
 
 
 if __name__ == "__main__":

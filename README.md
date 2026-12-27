@@ -247,13 +247,16 @@ A public database answers on an external port of its server, between 20000 and 2
 
 1. It sets the container's command. The container makes a self-signed certificate each time it starts, and gives Postgres a `pg_hba.conf` that takes connections from outside with TLS and the password only. A container that cannot do so does not start.
 2. It saves a free external port, and Dokploy deploys the database with it.
-3. It connects to the port and answers `ready` once the server offers TLS and refuses a session without it. A server that takes plaintext gets its port closed and the database is answered as an error; when the port does not close, the database is stopped.
+3. It checks that the container that runs is the one with these rules, then connects to the port and answers `ready` once the server offers TLS and refuses a session without it.
 
+- **A server that takes plaintext** gets its port closed, and the database is stopped when the port is not seen closed. It stays closed, with the reason in the error and a mark in the service's description, until its configuration changes or it is deleted.
 - **Open the port in the server's firewall.** When nothing answers within a minute, the error names the address and the port. Asking again tries the same port.
 - **The address** is the one Dokploy holds for the server: the IP of the remote server, or the instance's own under its web server settings. Without a public one there, it is the host of the connection's url.
-- **Who is let in.** An app with fixed public addresses is the only one let in, next to the private IPv4 networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), which the instance's own apps use. Every one of them needs TLS and the password. For an app without fixed addresses, any address can try. When the addresses change, the database is deployed again on the same volume, with a short interruption.
-- **Fixed addresses of an app on Dokploy** are those of the servers its application or compose service runs on, as Dokploy holds them. A server that leaves by another address is not recognized: correct the IP in Dokploy.
-- A client that Docker's own proxy hides behind the server's gateway, as it can do over IPv6, is refused when only fixed addresses are let in.
+- **Who is let in.** An app with fixed public addresses is let in from those only; without fixed addresses, any address can try. Every connection needs TLS and the password. When the addresses change, the database is deployed again on the same volume, with a short interruption.
+- **Private networks are always let in**, with TLS and the password: `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`.
+- **An app on the database's own server** reaches its public address through Docker's proxy, which shows the server's gateway instead of the client. The gateway is let in only when the server's own address is one of the app's, and then so is any other client the proxy hides, as it can do over IPv6: they still need TLS and the password.
+- **Fixed addresses of an app on Dokploy** are those of the servers its application or compose service runs on, as Dokploy holds them. When Dokploy cannot be asked, holds no public IP for the server, or the target does not name its service on an instance with several servers, the platform gets an error and never opens the database to any address instead. A server that leaves by another address is not recognized: correct the IP in Dokploy.
+- The API key needs to read Docker containers in Dokploy, which an owner or an admin can.
 
 The certificate is self-signed, so it encrypts and does not prove which server answers. `DATABASE_URL` carries `sslmode=require`:
 

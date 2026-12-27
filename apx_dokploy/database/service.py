@@ -15,6 +15,7 @@ from apx_dokploy.database.record import (
     conflicts_of,
     deploying,
     info_of,
+    read,
     state_of,
 )
 from apx_dokploy.database.tls import blocks
@@ -61,7 +62,7 @@ class PostgresService:
             return info_of(record, spec)
 
         if spec.access == "public":
-            return self.publisher.ensure(record, spec)
+            return self.publisher.ensure(read(self.api, record), spec)
 
         if state_of(record) != "error":
             return info_of(record, spec)

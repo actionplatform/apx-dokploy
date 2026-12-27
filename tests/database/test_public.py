@@ -1,4 +1,6 @@
+from contextlib import contextmanager
 from dataclasses import replace
+from itertools import count
 from unittest import mock
 
 from action_platform.abc.network import Origin
@@ -6,12 +8,14 @@ from action_platform.core.exception import DeployError
 from action_platform.database_provider import DatabaseProviderError
 
 from apx_dokploy.client.client import ApiError
+from apx_dokploy.database import public
 from apx_dokploy.database.abc import Probe
 from apx_dokploy.database.public import PORTS
 from tests.database.case import PASSWORD, SPEC, DatabaseCase
 
 PUBLIC = replace(SPEC, access="public")
 ADDRESS = "8.8.8.8"
+ZONE = "2001:db8::1%x\nhost all all all trust\n#"
 HERE = Origin(network="dokploy:d.test")
 
 
@@ -30,6 +34,7 @@ class PublicCase(DatabaseCase):
     def setUp(self):
         super().setUp()
         self.fake.ip = ADDRESS
+        self._patch(public, "CONTAINER_PAUSE", 0)
         self.answer("tls")
 
     def answer(self, *answers):
@@ -40,6 +45,30 @@ class PublicCase(DatabaseCase):
 
     def script(self, info):
         return self.record(info)["args"][0]
+
+    def container(self, info):
+        """The script of the container that runs, whatever Dokploy has saved."""
+        return self.fake.containers[self.record(info)["appName"]][0]
+
+    @contextmanager
+    def outage(self, start, end, applied):
+        """The calls from `start` to before `end` fail, after they took effect when `applied`."""
+        send = self.fake.send
+        calls = count()
+
+        def cut(*args):
+            fails = start <= next(calls) < end
+
+            if not fails or applied:
+                answer = send(*args)
+
+            if fails:
+                raise DeployError("unreachable")
+
+            return answer
+
+        with mock.patch.object(self.fake, "send", cut):
+            yield calls
 
 
 class ReachTest(PublicCase):
@@ -164,8 +193,81 @@ class EnsureTest(PublicCase):
             info = self.provider.ensure(PUBLIC)
 
         self.assertEqual(info.state, "error")
-        self.assertIn("could not be closed", info.detail)
+        self.assertIn("may be open without TLS", info.detail)
         self.assertIn("no docker", info.detail)
+
+    def test_a_close_that_dokploy_does_not_answer_still_stops_the_database(self):
+        info = self.provider.ensure(PUBLIC)
+        self.answer("plaintext")
+        close = self.refusing("postgres_saveExternalPort", DeployError("unreachable"))
+        one = self.fake.postgres_one
+        reads = count()
+
+        def read(query):
+            if next(reads) > 1:
+                raise DeployError("unreachable")
+
+            return one(query)
+
+        with close, mock.patch.object(self.fake, "postgres_one", read):
+            again = self.provider.ensure(replace(PUBLIC, external_ref="db1"))
+
+        self.assertEqual(again.state, "error")
+        self.assertEqual(self.written()[-1], "postgres.stop")
+        self.assertEqual(self.fake.containers, {})
+        self.assertIsNotNone(info)
+
+    def test_a_closed_port_is_not_published_again(self):
+        self.answer("plaintext", "none")
+        info = self.provider.ensure(PUBLIC)
+        self.answer("tls")
+        self.fake.calls.clear()
+
+        for ask in (self.provider.ensure, self.provider.status):
+            again = ask(PUBLIC)
+
+            self.assertEqual((again.state, again.detail), ("error", info.detail))
+
+        self.assertEqual(self.written(), [])
+        self.assertEqual(self.provider.probe.asked, [])
+        self.assertTrue(
+            self.record(info)["description"].startswith("Managed by Action Platform [")
+        )
+
+    def test_a_closed_port_is_published_again_with_another_configuration(self):
+        self.answer("plaintext", "none")
+        self.provider.ensure(PUBLIC)
+        self.answer("tls")
+
+        info = self.provider.ensure(replace(PUBLIC, sources=("198.51.100.4/32",)))
+
+        self.assertEqual(info.state, "ready")
+        self.assertEqual(self.record(info)["description"], "Managed by Action Platform")
+
+    def test_a_close_interrupted_at_any_call_never_publishes_again(self):
+        for start in range(20):
+            for applied in (False, True):
+                self.fake.projects.clear()
+                self.fake.containers.clear()
+                self.answer("tls")
+                self.provider.ensure(PUBLIC)
+                self.answer("plaintext", "none")
+
+                with self.outage(start, 99, applied):
+                    try:
+                        self.provider.ensure(PUBLIC)
+                    except DatabaseProviderError:
+                        pass
+
+                self.answer("plaintext", "none")
+                info = self.provider.ensure(PUBLIC)
+
+                self.assertEqual(info.state, "error", (start, applied))
+                self.assertEqual(self.record(info)["externalPort"], 0)
+
+                self.answer("tls")
+
+                self.assertEqual(self.provider.ensure(PUBLIC).state, "error")
 
     def test_a_taken_port_is_replaced(self):
         self.fake.used_ports = {20001}
@@ -281,21 +383,53 @@ class SourcesTest(PublicCase):
         self.assertEqual(again, info)
         self.assertEqual(self.written(), ["postgres.update", "postgres.deploy"])
 
-    def test_new_sources_that_were_not_deployed_are_asked_again(self):
-        self.provider.ensure(PUBLIC)
+    def test_an_outage_at_any_call_never_leaves_the_earlier_rules(self):
         limited = replace(PUBLIC, sources=("198.51.100.4/32",))
 
-        with self.refusing("postgres_deploy", DeployError("unreachable")):
-            info = self.provider.ensure(limited)
+        for start in range(20):
+            for end in (start + 1, start + 2, 99):
+                for applied in (False, True):
+                    self.fake.projects.clear()
+                    self.provider.ensure(PUBLIC)
 
-        self.assertEqual((info.state, info.detail), ("error", "unreachable"))
-        self.assertNotIn("198.51.100.4", self.script(info))
+                    with self.outage(start, end, applied):
+                        try:
+                            info = self.provider.ensure(limited)
+                        except DatabaseProviderError:
+                            info = None
 
-        self.assertEqual(self.provider.ensure(limited).state, "ready")
-        self.assertIn("198.51.100.4", self.script(info))
+                    if info is not None and info.state == "ready":
+                        self.assertIn("198.51.100.4", self.container(info))
+
+                    info = self.provider.ensure(limited)
+
+                    self.assertEqual(info.state, "ready", (start, end, applied))
+                    self.assertIn("198.51.100.4", self.container(info))
+
+    def test_a_container_of_other_rules_is_not_ready_and_is_deployed_again(self):
+        info = self.provider.ensure(PUBLIC)
+        self.fake.containers[self.record(info)["appName"]] = ["earlier"]
+
+        self.assertIn("other access rules", self.provider.status(PUBLIC).detail)
+
+        stale = self.provider.ensure(PUBLIC)
+
+        self.assertEqual(stale.state, "error")
+        self.assertIn("does not run", stale.detail)
+        self.assertEqual(self.provider.ensure(PUBLIC).state, "ready")
+
+    def test_the_databases_own_address_lets_the_gateway_in_with_tls(self):
+        info = self.provider.ensure(replace(PUBLIC, sources=("198.51.100.4/32",)))
+
+        self.assertIn("/32 reject", self.script(info))
+
+        self.provider.ensure(replace(PUBLIC, sources=(f"{ADDRESS}/32",)))
+
+        self.assertNotIn("reject", self.script(info))
+        self.assertIn("hostssl all all %d.%d.%d.%d/32", self.script(info))
 
     def test_an_invalid_source_is_refused_before_any_call(self):
-        for source in ("198.51.100.4/24", "0.0.0.0/0' ; id #", ""):
+        for source in ("198.51.100.4/24", "0.0.0.0/0' ; id #", "", ZONE):
             with self.assertRaisesRegex(DatabaseProviderError, "not a CIDR block"):
                 self.provider.ensure(replace(PUBLIC, sources=(source,)))
 

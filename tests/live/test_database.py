@@ -1,5 +1,6 @@
 """Against a real Dokploy (DOKPLOY_URL and DOKPLOY_API_KEY set, as the live workflow does); skipped elsewhere."""
 
+import ipaddress
 import os
 import time
 import unittest
@@ -105,27 +106,20 @@ class LiveDatabaseTest(unittest.TestCase):
 
         limited = replace(spec, sources=("198.51.100.4/32",))
 
-        self.assertEqual(self.settled(provider.ensure, limited).port, info.port)
-        self.assertIn("pg_hba.conf rejects", self.refusal(limited, info))
+        self.assertEqual(self.settled(provider.ensure, limited), info)
+
+        with self.assertRaisesRegex(psycopg.OperationalError, "pg_hba.conf rejects"):
+            self.select(limited, info, "require")
+
+        own = replace(spec, sources=(str(ipaddress.ip_network(info.host)),))
+
+        self.assertEqual(self.settled(provider.ensure, own), info)
+        self.assertEqual(self.select(own, info, "require"), (1,))
+
+        with self.assertRaisesRegex(psycopg.OperationalError, "no encryption"):
+            self.select(own, info, "disable")
 
         provider.delete(spec)
 
         self.assertIn("does not exist", provider.status(spec).detail)
         self.assertEqual(provider.probe.ask(LOCALHOST, info.port, 0), "none")
-
-    def refusal(self, spec, info):
-        """What the server says once the container with the new rules has replaced the earlier one."""
-        said = ""
-
-        for _ in range(ATTEMPTS):
-            try:
-                self.select(spec, info, "require")
-            except psycopg.OperationalError as e:
-                said = str(e)
-
-                if "pg_hba.conf" in said:
-                    break
-
-            time.sleep(PAUSE)
-
-        return said

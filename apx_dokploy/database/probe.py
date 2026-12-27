@@ -49,7 +49,10 @@ class PostgresProbe(Probe):
         if refused[:1] == b"R":
             return "plaintext"
 
-        return "none" if STARTING in refused else "tls"
+        if refused[:1] != b"E" or STARTING in refused:
+            return "none"
+
+        return "tls"
 
 
 def startup() -> bytes:

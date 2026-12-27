@@ -28,6 +28,7 @@ class FakeDokploy:
         self.ip = "203.0.113.7"
         self.used_ports: set[int] = set()
         self.keeps_args = True
+        self.containers: dict[str, list[str]] = {}
 
     def send(self, method: str, target: str, body: dict | None, key: str) -> Any:
         procedure = target.split("/api/")[1].split("?")[0]
@@ -222,6 +223,9 @@ class FakeDokploy:
         database = self._postgres(body["postgresId"])
         database["applicationStatus"] = self.deploy_ends
 
+        if self.deploy_ends == "done":
+            self.containers[database["appName"]] = database.get("args") or []
+
         return database
 
     def postgres_update(self, body: dict) -> bool:
@@ -243,8 +247,20 @@ class FakeDokploy:
 
         return self.postgres_deploy(body)
 
+    def docker_getContainersByAppNameMatch(self, query: dict) -> list:
+        """Dokploy matches the beginning of the name, so a longer one is found too."""
+        return [
+            {"containerId": name, "name": f"{name}.1.x9", "state": "running"}
+            for name in self.containers
+            if name.startswith(query["appName"])
+        ]
+
+    def docker_getConfig(self, query: dict) -> dict:
+        return {"Config": {"Cmd": self.containers[query["containerId"]]}}
+
     def postgres_stop(self, body: dict) -> dict:
         database = self._postgres(body["postgresId"])
+        self.containers.pop(database["appName"], None)
         database["applicationStatus"] = "idle"
 
         return database

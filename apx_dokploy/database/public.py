@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import random
+import re
+import time
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from action_platform.core.exception import DeployError
 from action_platform.runtime.logging import emit
 
-from apx_dokploy.client.instance import address_of, host_of, is_public
+from apx_dokploy.client.instance import address_of, host_of, is_public, is_within
 from apx_dokploy.database.record import (
     PORT,
     deploying,
@@ -17,7 +19,13 @@ from apx_dokploy.database.record import (
     read,
     state_of,
 )
-from apx_dokploy.database.tls import COMMAND, is_configured, script
+from apx_dokploy.database.tls import (
+    COMMAND,
+    blocks,
+    digest,
+    is_configured,
+    script,
+)
 
 if TYPE_CHECKING:
     from action_platform.database_provider import DatabaseInfo, DatabaseSpec
@@ -30,6 +38,10 @@ PORT_ATTEMPTS = 10
 TAKEN = ("already in use", "already allocated")
 ENSURE_SECONDS = 60
 STATUS_SECONDS = 10
+CONTAINER_ATTEMPTS = 15
+CONTAINER_PAUSE = 3
+CLOSED = "the database took connections without TLS, so its port was closed: it stays closed until its configuration changes or it is deleted"
+CLOSED_MARK = re.compile(r"\s*\[closed without TLS: [0-9a-f]+\]")
 
 
 class Publisher:
@@ -44,25 +56,38 @@ class Publisher:
             return public_info(record, spec)
 
         try:
-            current, reason = self._start(record, script(spec.sources))
+            host = self._host(record)
+            wanted = self._script(spec, host)
+
+            if is_closed(record, wanted):
+                return self._kept_closed(record, spec)
+
+            current, reason = self._start(record, wanted)
 
             if state_of(current) != "ready":
                 return public_info(current, spec, reason)
 
-            return self._verified(current, spec)
+            return self._verified(current, spec, host, wanted)
         except DeployError as e:
             return failed(record, spec, str(e))
 
     def status(self, record: Record, spec: DatabaseSpec) -> DatabaseInfo:
+        host = self._host(record)
+        wanted = self._script(spec, host)
+        port = port_of(record)
+
+        if is_closed(record, wanted):
+            return failed(record, spec, CLOSED)
+
         if state_of(record) != "ready":
             return public_info(record, spec)
-
-        port = port_of(record)
 
         if not port:
             return failed(record, spec, "the database has no external port in Dokploy")
 
-        host = self._host(record)
+        if not self._runs(record, wanted):
+            return failed(record, spec, "the container runs with other access rules")
+
         answer = self.probe.ask(host, port, STATUS_SECONDS)
 
         if answer == "tls":
@@ -73,44 +98,47 @@ class Publisher:
 
         return failed(record, spec, silent(host, port))
 
-    def _start(self, record: Record, wanted: str) -> tuple[Record, str]:
-        """Bring the container to the wanted script and a port. A deployment Dokploy never began leaves the earlier script saved, so the next call deploys again."""
-        changed = not is_configured(record, wanted)
+    @staticmethod
+    def _script(spec: DatabaseSpec, host: str) -> str:
+        """An application on the database's own server reaches its public address through Docker's proxy, as the host's gateway."""
+        return script(spec.sources, gateway=is_within(host, blocks(spec.sources)))
 
-        if changed:
-            self._configure(record, wanted)
+    def _start(self, record: Record, wanted: str) -> tuple[Record, str]:
+        """Bring the database to the wanted script and a port, deploying whatever Dokploy does not say it deployed."""
+        if not is_configured(record, wanted):
+            record = self._configure(record, wanted)
 
         if not port_of(record):
             return self._publish(record)
 
-        if not changed and state_of(record) == "ready":
+        if state_of(record) == "ready":
             return record, ""
 
         current, reason = deploying(self.api, "postgres.deploy", record)
 
-        if is_taken(reason):
-            return self._publish(record)
+        return self._publish(record) if is_taken(reason) else (current, reason)
 
-        if reason and state_of(current) == "ready":
-            self._save(record, record.get("command") or "", record.get("args") or [])
-
-            raise DeployError(reason)
-
-        return current, reason
-
-    def _save(self, record: Record, command: str, args: list[str]) -> None:
+    def _save(self, record: Record, **fields: Any) -> None:
+        """Save `fields` as not deployed, in one write: Dokploy says `done` again only once a deployment of them ends."""
         self.api.post(
             "postgres.update",
-            {"postgresId": record["postgresId"], "command": command, "args": args},
+            {
+                "postgresId": record["postgresId"],
+                "applicationStatus": "idle",
+                **fields,
+            },
         )
 
-    def _configure(self, record: Record, wanted: str) -> None:
-        self._save(record, COMMAND, [wanted])
+    def _configure(self, record: Record, wanted: str) -> Record:
+        self._save(record, command=COMMAND, args=[wanted], description=unmarked(record))
+        saved = read(self.api, record)
 
-        if not is_configured(read(self.api, record), wanted):
+        if not is_configured(saved, wanted) or state_of(saved) == "ready":
             raise DeployError(
                 "this Dokploy does not keep the arguments of a database's container, which TLS needs: update Dokploy; the database was not published"
             )
+
+        return saved
 
     def _publish(self, record: Record) -> tuple[Record, str]:
         """Save a free external port. Dokploy deploys the database with it, and a second deployment would interrupt a first start that is creating the data."""
@@ -136,9 +164,20 @@ class Publisher:
 
         raise DeployError(f"no free external port after {PORT_ATTEMPTS}: {reason}")
 
-    def _verified(self, record: Record, spec: DatabaseSpec) -> DatabaseInfo:
+    def _verified(
+        self, record: Record, spec: DatabaseSpec, host: str, wanted: str
+    ) -> DatabaseInfo:
+        """Ready once the container that runs is the one of the wanted script and its port answers with TLS only."""
+        if not self._settles(record, wanted):
+            self._save(record)
+
+            return failed(
+                record,
+                spec,
+                "the container with the current access rules does not run: read the database's log in Dokploy and try again",
+            )
+
         port = port_of(record)
-        host = self._host(record)
         answer = self.probe.ask(host, port, ENSURE_SECONDS)
 
         if answer == "tls":
@@ -147,31 +186,95 @@ class Publisher:
         if answer == "none":
             return failed(record, spec, silent(host, port))
 
-        self._close(record, host)
+        self._close(record, host, wanted)
 
-        return failed(
-            record,
-            spec,
-            f"the database took connections without TLS on port {port}, so the port was closed",
+        return failed(record, spec, CLOSED)
+
+    def _settles(self, record: Record, wanted: str) -> bool:
+        for attempt in range(CONTAINER_ATTEMPTS):
+            if attempt:
+                time.sleep(CONTAINER_PAUSE)
+
+            if self._runs(record, wanted):
+                return True
+
+        return False
+
+    def _runs(self, record: Record, wanted: str) -> bool:
+        """Whether every running container of the service was started with the wanted script."""
+        server = {"serverId": record["serverId"]} if record.get("serverId") else {}
+        name = record["appName"]
+        found = self.api.get(
+            "docker.getContainersByAppNameMatch", appName=name, **server
+        )
+        running = [
+            container["containerId"]
+            for container in found or []
+            if container.get("state") == "running"
+            and str(container.get("name")).startswith(f"{name}.")
+        ]
+        details = [
+            self.api.get("docker.getConfig", containerId=container, **server) or {}
+            for container in running
+        ]
+
+        return bool(details) and all(
+            (detail.get("Config") or {}).get("Cmd") == [wanted] for detail in details
         )
 
-    def _close(self, record: Record, host: str) -> None:
-        """Take the external port away; a database that is not seen closed is stopped."""
+    def _close(self, record: Record, host: str, wanted: str) -> None:
+        """Take the external port away and remember why; a database that is not seen closed is stopped."""
         port = port_of(record)
-        current, reason = deploying(
-            self.api, "postgres.saveExternalPort", record, externalPort=0
-        )
+        mark = {"externalPort": 0, "description": marked(record, wanted)}
+        saved = self._is_saved(record, mark)
 
-        saved = state_of(current) == "ready" and not port_of(current)
+        if not self._is_closing(record, host):
+            self._stop(record)
 
-        if saved and self.probe.ask(host, port, 0) == "none":
+        if saved:
             return
 
+        try:
+            self._save(record, **mark)
+        except DeployError as e:
+            raise DeployError(
+                f"port {port} took connections without TLS and was closed, and Dokploy did not keep the reason: {e}"
+            ) from None
+
+    def _is_saved(self, record: Record, fields: Record) -> bool:
+        try:
+            self._save(record, **fields)
+        except DeployError:
+            return False
+
+        return True
+
+    def _is_closing(self, record: Record, host: str) -> bool:
+        try:
+            current, _ = deploying(
+                self.api, "postgres.saveExternalPort", record, externalPort=0
+            )
+
+            if state_of(current) != "ready" or port_of(current):
+                return False
+
+            return self.probe.ask(host, port_of(record), 0) == "none"
+        except DeployError:
+            return False
+
+    def _kept_closed(self, record: Record, spec: DatabaseSpec) -> DatabaseInfo:
+        """A port taken away and not seen deployed may still be open, so the database is stopped."""
+        if state_of(record) != "ready" or port_of(record):
+            self._stop(record)
+
+        return failed(record, spec, CLOSED)
+
+    def _stop(self, record: Record) -> None:
         try:
             self.api.post("postgres.stop", {"postgresId": record["postgresId"]})
         except DeployError as e:
             raise DeployError(
-                f"port {port} takes connections without TLS and could not be closed, stop the database in Dokploy now: {reason or e}"
+                f"the external port of {record['appName']} may be open without TLS and could not be closed, stop the database in Dokploy now: {e}"
             ) from None
 
     def _host(self, record: Record) -> str:
@@ -182,6 +285,19 @@ class Publisher:
             return address
 
         return host_of(self.url) or address
+
+
+def unmarked(record: Record) -> str:
+    return CLOSED_MARK.sub("", str(record.get("description") or ""))
+
+
+def marked(record: Record, wanted: str) -> str:
+    """The service's description, keeping its text, with the script whose port was closed."""
+    return f"{unmarked(record)} [closed without TLS: {digest(wanted)}]".strip()
+
+
+def is_closed(record: Record, wanted: str) -> bool:
+    return f"[closed without TLS: {digest(wanted)}]" in str(record.get("description"))
 
 
 def port_of(record: Record) -> int:

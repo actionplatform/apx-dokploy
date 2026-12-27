@@ -36,9 +36,11 @@ class ScriptTest(unittest.TestCase):
         (held / name).write_text(f"#!/bin/sh\n{body}\n")
         (held / name).chmod(0o755)
 
-    def start(self, *sources):
+    def start(self, *sources, gateway=False):
+        text = script(sources, gateway, str(self.directory), str(self.routes))
+
         return subprocess.run(
-            ["bash", "-c", script(sources, str(self.directory), str(self.routes))],
+            ["bash", "-c", text],
             env={**os.environ, "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"},
             capture_output=True,
             text=True,
@@ -97,6 +99,12 @@ class ScriptTest(unittest.TestCase):
                 "hostssl all all 192.168.0.0/16 scram-sha-256",
             ],
         )
+
+    def test_the_hosts_gateway_is_let_in_with_tls_when_asked(self):
+        self.start("198.51.100.4/32", gateway=True)
+
+        self.assertEqual(self.rules()[3], "hostssl all all 172.18.0.1/32 scram-sha-256")
+        self.assertNotIn("reject", " ".join(self.rules()))
 
     def test_it_does_not_start_when_a_step_fails(self):
         for name in ("openssl", "chown"):
