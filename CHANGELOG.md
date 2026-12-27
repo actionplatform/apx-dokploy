@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.13.1 — 2026-12-27
+
+### Bug Fixes
+- **compose:** ask for a public image without the saved registry credential (#111) (#112)
+
 ## v0.13.0 — 2026-12-27
 
 ### Features
