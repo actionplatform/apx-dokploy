@@ -7,34 +7,38 @@ import time
 from typing import TYPE_CHECKING
 
 from action_platform.core.exception import DeployError
-from action_platform.database_provider import DatabaseInfo, DatabaseState
+from action_platform.database_provider import DatabaseInfo
 from action_platform.runtime.logging import emit
 
 from apx_dokploy.client.client import ApiError
+from apx_dokploy.database.record import (
+    conflicts_of,
+    deploying,
+    info_of,
+    state_of,
+)
+from apx_dokploy.database.tls import blocks
 from apx_dokploy.deploy.spec import Location, Spec
 
 if TYPE_CHECKING:
     from action_platform.database_provider import DatabaseSpec
 
     from apx_dokploy.client.abc import Api, Record
+    from apx_dokploy.database.public import Publisher
     from apx_dokploy.deploy.abc import Provisioner
 
-PORT = 5432
 APP_NAME_LENGTH = 56
 VOLUME_ATTEMPTS = 10
 VOLUME_PAUSE = 2
-STATES: dict[str, DatabaseState] = {"done": "ready", "running": "pending"}
-CREDENTIALS = {
-    "databaseName": ("name", "name"),
-    "databaseUser": ("username", "user"),
-    "databasePassword": ("password", "password"),
-}
 
 
 class PostgresService:
-    def __init__(self, api: Api, provisioner: Provisioner) -> None:
+    def __init__(
+        self, api: Api, provisioner: Provisioner, publisher: Publisher
+    ) -> None:
         self.api = api
         self.provisioner = provisioner
+        self.publisher = publisher
 
     def find(self, spec: DatabaseSpec) -> Record | None:
         """The database `external_ref` names; by name when there is no reference or nothing is left under it."""
@@ -48,12 +52,23 @@ class PostgresService:
 
     def ensure(self, spec: DatabaseSpec) -> DatabaseInfo:
         """The database of the scope, created and deployed when it is missing; one that holds other credentials is answered as an error and left alone."""
+        if spec.access == "public":
+            blocks(spec.sources)
+
         record = self.find(spec) or self._create(spec)
 
-        if conflicts_of(record, spec) or state_of(record) != "error":
+        if conflicts_of(record, spec):
             return info_of(record, spec)
 
-        return self._deploy(record, spec)
+        if spec.access == "public":
+            return self.publisher.ensure(record, spec)
+
+        if state_of(record) != "error":
+            return info_of(record, spec)
+
+        current, reason = deploying(self.api, "postgres.deploy", record)
+
+        return info_of(current, spec, reason)
 
     def status(self, spec: DatabaseSpec) -> DatabaseInfo:
         record = self.find(spec)
@@ -64,6 +79,9 @@ class PostgresService:
                 state="error",
                 detail="the database does not exist in Dokploy",
             )
+
+        if spec.access == "public" and not conflicts_of(record, spec):
+            return self.publisher.status(record, spec)
 
         return info_of(record, spec)
 
@@ -103,19 +121,6 @@ class PostgresService:
         emit(f"dokploy: created database {created['appName']}")
 
         return created
-
-    def _deploy(self, record: Record, spec: DatabaseSpec) -> DatabaseInfo:
-        """Dokploy answers once the container runs, which outlasts the request while the image is pulled: a request that fails is judged by the status it left."""
-        reason = ""
-
-        try:
-            self.api.post("postgres.deploy", {"postgresId": record["postgresId"]})
-        except DeployError as e:
-            reason = str(e)
-
-        current = self.api.get("postgres.one", postgresId=record["postgresId"])
-
-        return info_of(current, spec, reason)
 
     def _read(self, postgres_id: str) -> Record | None:
         try:
@@ -199,42 +204,6 @@ def app_name_of(spec: DatabaseSpec) -> str:
     name = re.sub(r"[^a-z0-9]+", "-", f"{spec.app}-{spec.scope}".lower())
 
     return f"{name[: APP_NAME_LENGTH - 3].strip('-')}-db"
-
-
-def state_of(record: Record) -> DatabaseState:
-    return STATES.get(str(record.get("applicationStatus")), "error")
-
-
-def conflicts_of(record: Record, spec: DatabaseSpec) -> list[str]:
-    """What the database holds that the spec does not say, by name and never by value."""
-    return [
-        label
-        for key, (field, label) in CREDENTIALS.items()
-        if key in record and record[key] != getattr(spec, field)
-    ]
-
-
-def info_of(record: Record, spec: DatabaseSpec, reason: str = "") -> DatabaseInfo:
-    state = state_of(record)
-    detail = ""
-
-    if state == "error":
-        status = record.get("applicationStatus") or "unknown"
-        detail = reason or f"the database is {status} in Dokploy"
-
-    conflicts = conflicts_of(record, spec)
-
-    if conflicts:
-        state = "error"
-        detail = f"the database {record['name']} in Dokploy has another {', '.join(conflicts)}"
-
-    return DatabaseInfo(
-        external_ref=record["postgresId"],
-        state=state,
-        host=record["appName"],
-        port=PORT,
-        detail=detail,
-    )
 
 
 def _server_of(record: Record) -> Record:
