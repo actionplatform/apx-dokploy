@@ -62,7 +62,7 @@ from apx_dokploy.deploy.health import HttpHealth
 from apx_dokploy.deploy.origin import (
     addresses_of,
     applications,
-    connected,
+    asking,
     origin_of,
 )
 from apx_dokploy.deploy.parts import Parts
@@ -125,14 +125,11 @@ class DokployTarget(DeployTarget):
     def addresses(
         cls, options: Mapping[str, Any], env: Mapping[str, str]
     ) -> tuple[str, ...]:
-        """The public address of each server the application runs on; empty when Dokploy does not say."""
-        try:
-            url = setting("url", options.get("url"), env)
-            api = connected(url, env, options.get("api_key"))
+        """The public address of each server the application runs on, as Dokploy holds it; DeployError when Dokploy does not say."""
+        url = setting("url", options.get("url"), env)
 
+        with asking(url, env, options.get("api_key")) as api:
             return addresses_of(api, applications(api, options, env))
-        except Exception:
-            return ()
 
     def environment(self, ctx: Context, variables: dict[str, str]) -> None:
         """Merge `variables` into the application environment this deploy writes before it starts."""

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from typing import Any
 
+import httpx
 from action_platform.abc.network import Origin
+from action_platform.core.exception import DeployError
 
 from apx_dokploy.client.abc import Api, Record
 from apx_dokploy.client.client import Dokploy
@@ -19,16 +22,41 @@ def origin_of(url: str | None) -> Origin | None:
     return Origin(network=network) if network else None
 
 
-def connected(url: str | None, env: Mapping[str, str], key: str | None = None) -> Api:
-    return Dokploy(url or "", setting("api_key", key, env) or "")
+@contextmanager
+def asking(
+    url: str | None, env: Mapping[str, str], key: str | None = None
+) -> Iterator[Api]:
+    """The target's instance; whatever goes wrong while it is asked is a DeployError, never an address left out."""
+    found = setting("api_key", key, env)
+
+    if not url or not found:
+        raise DeployError(
+            "dokploy: the url and the API key are needed to know the application's address"
+        )
+
+    try:
+        yield Dokploy(url, found)
+    except (httpx.InvalidURL, ValueError, LookupError, TypeError, AttributeError) as e:
+        raise DeployError(
+            f"dokploy: the instance did not say where the application runs ({type(e).__name__})"
+        ) from e
 
 
 def addresses_of(api: Api, services: list[Record] | None) -> tuple[str, ...]:
     """The addresses of the servers `services` run on. A service still to be created goes to Dokploy's own server; None, when it is not known which one it is, says something only while the instance has no other server."""
     if services is None and api.get("server.all"):
-        return ()
+        raise DeployError(
+            "dokploy: the target does not name its service and the instance has more than one server, so its address is not known"
+        )
 
-    return blocks_of(address_of(api, service) for service in services or [{}])
+    found = blocks_of(address_of(api, service) for service in services or [{}])
+
+    if not found:
+        raise DeployError(
+            "dokploy: the server the app runs on has no public IP in Dokploy: set it in the server's settings"
+        )
+
+    return found
 
 
 def applications(

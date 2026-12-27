@@ -1,7 +1,10 @@
 import os
 import unittest
+from json import JSONDecodeError
 from tempfile import TemporaryDirectory
 from unittest import mock
+
+from action_platform.core.exception import DeployError
 
 from apx_dokploy.client.client import ApiError, Dokploy
 from apx_dokploy.compose.target import DokployComposeTarget
@@ -111,17 +114,27 @@ class ApplicationAddressesTest(OriginCase):
 
         self.fake.servers = [{"serverId": "s1"}]
 
-        self.assertEqual(self.addresses(), ())
+        with self.assertRaisesRegex(DeployError, "more than one server"):
+            self.addresses()
 
-    def test_an_address_that_is_not_public_is_none(self):
+    def test_a_server_without_a_public_address_is_an_error(self):
         for address in ("", "10.0.0.4"):
             self.fake.ip = address
 
-            self.assertEqual(self.addresses(application="api"), ())
+            with self.assertRaisesRegex(DeployError, "no public IP"):
+                self.addresses(application="api")
 
-    def test_it_never_raises(self):
-        self.assertEqual(self.addresses({}), ())
-        self.assertEqual(self.addresses({**ENV, "AP_DOKPLOY_API_KEY": "bad"}), ())
+    def test_an_instance_that_cannot_be_asked_is_an_error(self):
+        for env in ({}, {**ENV, "AP_DOKPLOY_API_KEY": "bad"}):
+            with self.assertRaises(DeployError):
+                self.addresses(env)
+
+        for error in (JSONDecodeError("no", "", 0), KeyError("x"), ApiError(500, "x")):
+            with (
+                mock.patch.object(self.fake, "send", side_effect=error),
+                self.assertRaises(DeployError),
+            ):
+                self.addresses(application="api")
 
 
 class ComposeAddressesTest(OriginCase):
@@ -147,15 +160,17 @@ class ComposeAddressesTest(OriginCase):
 
         self.assertEqual(self.addresses(compose="stack"), ("8.8.4.4/32",))
 
-    def test_one_that_cannot_be_read_has_none(self):
-        self.assertEqual(self.addresses(compose="other"), ())
+    def test_one_that_cannot_be_read_is_an_error(self):
+        with self.assertRaisesRegex(DeployError, "no compose service"):
+            self.addresses(compose="other")
 
         def refuse(query):
             raise ApiError(500, "down")
 
         self._patch_one(refuse)
 
-        self.assertEqual(self.addresses(compose="stack"), ())
+        with self.assertRaisesRegex(DeployError, "down"):
+            self.addresses(compose="stack")
 
 
 if __name__ == "__main__":

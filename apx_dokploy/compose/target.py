@@ -43,7 +43,7 @@ from apx_dokploy.compose.service import ComposeService, url_of
 from apx_dokploy.compose.spec import HEALTH_TIMEOUT, ComposeOptions, ComposeSpec
 from apx_dokploy.deploy import health as http
 from apx_dokploy.deploy.abc import Registry
-from apx_dokploy.deploy.origin import addresses_of, connected, origin_of
+from apx_dokploy.deploy.origin import addresses_of, asking, origin_of
 from apx_dokploy.deploy.registry import OciRegistry
 from apx_dokploy.domain.domains import FAILED, binding
 
@@ -97,16 +97,14 @@ class DokployComposeTarget(DeployTarget):
     def addresses(
         cls, options: Mapping[str, Any], env: Mapping[str, str]
     ) -> tuple[str, ...]:
-        """The public address of the server the compose runs on; empty when Dokploy does not say."""
-        try:
-            api = connected(setting("url", env=env), env)
-            name = str(options.get("compose") or "")
-            project = str(options.get("project") or "")
+        """The public address of the server the compose runs on, as Dokploy holds it; DeployError when Dokploy does not say."""
+        name = str(options.get("compose") or "")
+        project = str(options.get("project") or "")
+
+        with asking(setting("url", env=env), env) as api:
             services = [ComposeService(api).find(name, project)] if name else None
 
             return addresses_of(api, services)
-        except Exception:
-            return ()
 
     def spec(self, ctx: Context) -> ComposeSpec:
         if self.written:
