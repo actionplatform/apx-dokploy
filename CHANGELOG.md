@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.13.2 — 2026-12-27
+
+### Bug Fixes
+- **compose:** answer a live version only when the images agree (#114) (#115)
+
 ## v0.13.1 — 2026-12-27
 
 ### Bug Fixes
