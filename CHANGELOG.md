@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.15.0 — 2026-12-27
+
+### Features
+- **database:** offer public Postgres databases with TLS required (#124) (#125)
+- **proxy:** apply a scope's backend protocol and timeouts on every deploy (actionplatform/action-platform#3070) (#122)
+
+### Bug Fixes
+- **readiness:** say why a private image cannot be pulled and how to fix it (#121)
+
+### Docs
+- **proxy:** name the Traefik versions that apply the timeouts to h2c (actionplatform/action-platform#3070) (#123)
+
+### Chores
+- **platform:** remove platform.toml (#119) (#120)
+
 ## v0.14.0 — 2026-12-27
 
 ### Features
