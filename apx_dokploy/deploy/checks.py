@@ -13,7 +13,8 @@ from apx_dokploy.deploy.spec import Spec
 
 PULL_FIX = (
     "set the plugin's registry_username and registry_password options "
-    "(a token with read:packages for ghcr.io) so Dokploy can pull the image"
+    "(plugins_options_update; a token with read:packages for ghcr.io) so Dokploy "
+    "can pull the image, or make the package public in its registry settings"
 )
 
 
@@ -68,10 +69,16 @@ class ImageCheck(Readiness):
                 spec.registry_password,
             )
         except RegistryDenied as e:
+            why = (
+                str(e)
+                if spec.registry_username
+                else "the image is private or was never published, and no registry credentials are set"
+            )
+
             return Check(
                 self.id,
                 False,
-                f"the host cannot pull {spec.reference}: {e}",
+                f"the host cannot pull {spec.reference}: {why}",
                 fix=PULL_FIX,
             )
         except DeployError as e:

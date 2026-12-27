@@ -96,7 +96,11 @@ class ReadinessTest(TargetCase):
 
         self.assertTrue(checks["image.published"].blocking)
         self.assertIn("cannot pull", checks["image.published"].detail)
+        self.assertIn(
+            "no registry credentials are set", checks["image.published"].detail
+        )
         self.assertIn("registry_password", checks["image.published"].fix)
+        self.assertIn("plugins_options_update", checks["image.published"].fix)
 
     def test_credentials_the_registry_refuses_block(self):
         def denied(*a, **k):
