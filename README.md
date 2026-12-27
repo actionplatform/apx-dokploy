@@ -107,10 +107,10 @@ The [proxy options](https://github.com/actionplatform/action-platform/blob/maste
 
 - The plugin reads the file with `application.readTraefikConfig` and writes it with `application.updateTraefikConfig`, only when something changes. The API key needs the permission to read and write Traefik files, which an owner or an admin has. An option that cannot be applied fails the deploy.
 - An option cleared on the scope is undone on the next deploy. A scope that never set one is left as it is, with whatever was written in Dokploy.
-- With `h2c`, the two timeouts take effect from Traefik 3.8; earlier versions ignore them there.
+- With `h2c`, the two timeouts take effect from Traefik 3.6.22 and 3.7.6, and on any 3.8; earlier versions ignore them there.
 - **Not covered:** the read timeout of the entrypoint (`respondingTimeouts.readTimeout`, 60 seconds by default). Traefik has it per entrypoint, shared by every application of the server, so the plugin never changes it. A client stream or an upload that lasts longer needs it raised in Dokploy's Traefik settings.
 - `dokploy/compose` does not apply them: a compose service keeps its own domains and routes in Dokploy.
-- `health` is asked over the same route. A gRPC server that answers no plain GET needs `health = ""`.
+- `health` is asked over the same route. A gRPC server that answers no plain GET needs `health = ""`, and `port` set or an `EXPOSE` in its Dockerfile, so it still gets a route.
 
 ### Build from git
 
