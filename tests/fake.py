@@ -18,6 +18,7 @@ class FakeDokploy:
         self.calls: list[tuple[str, str, Any]] = []
         self.deploy_ends = deploy_ends
         self.keys = {"good"}
+        self.volumes: set[str] = set()
         self.members: list[dict[str, Any]] = []
         self.invitations: list[dict[str, Any]] = []
 
@@ -46,6 +47,14 @@ class FakeDokploy:
                         **env,
                         "applications": [
                             {k: a[k] for k in keep} for a in env["applications"]
+                        ],
+                        "postgres": [
+                            {
+                                k: d[k]
+                                for k in ("postgresId", "name", "applicationStatus")
+                                if k in d
+                            }
+                            for d in env.get("postgres", [])
                         ],
                     }
                     for env in project["environments"]
@@ -156,6 +165,47 @@ class FakeDokploy:
 
         return {}
 
+    def postgres_create(self, body: dict) -> dict:
+        held = self._env(body["environmentId"]).setdefault("postgres", [])
+        app_name = f"{body['appName']}-x1y2z3"
+        database = {
+            "serverId": None,
+            **body,
+            "postgresId": f"db{len(self.volumes) + 1}",
+            "appName": app_name,
+            "applicationStatus": "idle",
+            "mounts": [{"type": "volume", "volumeName": f"{app_name}-data"}],
+        }
+        held.append(database)
+        self.volumes.add(f"{app_name}-data")
+
+        return database
+
+    def postgres_one(self, query: dict) -> dict:
+        return self._postgres(query["postgresId"])
+
+    def postgres_deploy(self, body: dict) -> dict:
+        database = self._postgres(body["postgresId"])
+        database["applicationStatus"] = self.deploy_ends
+
+        return database
+
+    def postgres_remove(self, body: dict) -> dict:
+        database = self._postgres(body["postgresId"])
+
+        for p in self.projects:
+            for e in p["environments"]:
+                if database in e.get("postgres", []):
+                    e["postgres"].remove(database)
+
+        return database
+
+    def dockerVolume_removeVolume(self, body: dict) -> None:
+        if body["volumeName"] not in self.volumes:
+            raise ApiError(500, f"Error: No such volume: {body['volumeName']}")
+
+        self.volumes.remove(body["volumeName"])
+
     def environment_remove(self, body: dict) -> dict:
         for p in self.projects:
             p["environments"] = [
@@ -228,6 +278,15 @@ class FakeDokploy:
                     return e
 
         raise ApiError(404, "environment not found")
+
+    def _postgres(self, postgres_id: str) -> dict:
+        for p in self.projects:
+            for e in p["environments"]:
+                for d in e.get("postgres", []):
+                    if d["postgresId"] == postgres_id:
+                        return d
+
+        raise ApiError(404, "Postgres not found")
 
     def _app(self, application_id: str) -> dict:
         for p in self.projects:

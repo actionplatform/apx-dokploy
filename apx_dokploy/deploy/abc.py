@@ -41,6 +41,14 @@ class Provisioner(ABC):
         """The application of the scope, creating whatever level is missing."""
 
     @abstractmethod
+    def environments(self, spec: Spec) -> list[Record]:
+        """The environments that exist where the scope's services may live, the mapped one first."""
+
+    @abstractmethod
+    def ensure_environment(self, spec: Spec) -> Record:
+        """The environment the scope's application lives in, or where it would be created, creating whatever level is missing."""
+
+    @abstractmethod
     def duplicates(self, spec: Spec) -> list[Record]:
         """Every application of the scope beyond the one `find` returns."""
 

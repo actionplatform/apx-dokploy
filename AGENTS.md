@@ -4,7 +4,7 @@ Rules an AI agent (or a new contributor) follows in this repository.
 
 ## What this is
 
-`apx-dokploy`, an Action Platform plugin: the `dokploy` deploy target, its cloud overlay, `dokploy_*` tools, `action-platform dokploy` commands and the `dokploy` access provider (`access/access.py`, returned by `DokployPlugin.access(options)`, which reads `options` only, never the environment). The contract every plugin follows is `SPEC.md` in [apx-example](https://github.com/actionplatform/apx-example); read it before changing the shape of anything here.
+`apx-dokploy`, an Action Platform plugin: the `dokploy` deploy target, its cloud overlay, `dokploy_*` tools, `action-platform dokploy` commands, the `dokploy` database provider (`database/provider.py`, built from its own connection settings) and the `dokploy` access provider (`access/access.py`, returned by `DokployPlugin.access(options)`, which reads `options` only, never the environment). The contract every plugin follows is `SPEC.md` in [apx-example](https://github.com/actionplatform/apx-example); read it before changing the shape of anything here.
 
 ## How a deploy works
 
@@ -17,7 +17,7 @@ The CI publishes `<image>:<version>` on every release (`docker-publish.yml` from
 - `register` declares only — no I/O at import or in `register`.
 - Never monkey-patch `action_platform.*`.
 - Talk to Dokploy through `client.client.Dokploy` only; tests drive `tests/fake.py`, never the network.
-- One folder per context (`client`, `deploy`, `compose`, `domain`, `access`, `tools`), each a package with its own `abc.py` where it has contracts: `Api` (`client/client.py`), `Registry` (`deploy/registry.py`), `Provisioner` (`deploy/provision.py`), `Domains` (`domain/domains.py`), `Deployments` (`deploy/deployments.py`), `Health` (`deploy/health.py`), `Readiness` (`deploy/checks.py`). `deploy/target.py` only composes them through `DokployTarget.parts()`; a new behaviour goes in the module that owns it, not in the target.
+- One folder per context (`client`, `deploy`, `compose`, `domain`, `database`, `access`, `tools`), each a package with its own `abc.py` where it has contracts: `Api` (`client/client.py`), `Registry` (`deploy/registry.py`), `Provisioner` (`deploy/provision.py`), `Domains` (`domain/domains.py`), `Deployments` (`deploy/deployments.py`), `Health` (`deploy/health.py`), `Readiness` (`deploy/checks.py`). `deploy/target.py` only composes them through `DokployTarget.parts()`; a new behaviour goes in the module that owns it, not in the target.
 - Settings are resolved once per call into a frozen `spec.Spec`; nothing is cached on the target but the last context `verify` and `url` need.
 - `needs` lists every host and environment variable the plugin touches.
 
