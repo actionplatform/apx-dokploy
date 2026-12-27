@@ -27,7 +27,7 @@ Self-hosting on [Dokploy](https://dokploy.com) usually ends in a build running o
 - **Provisioning.** Dokploy project, environment and application are created on the first deploy, the domain included when `[deploy.domains]` names one.
 - **Readiness before the deploy.** Settings, image published at the registry, API key and application state, run by the platform after every release.
 - **Access management.** Members, roles and project access of the instance's organization through the platform's service access.
-- **Databases.** A Postgres database per scope, created next to the application and reached on the internal network, for the platform's database service.
+- **Databases.** A Postgres database per scope, created next to the application, for the platform's database service: private on the instance's network, or public with TLS required.
 - **Read tools.** `dokploy_projects`, `dokploy_applications` and `dokploy_deployments` for MCP, and `action-platform dokploy projects|applications|deployments` for the terminal.
 
 ## Install
@@ -216,11 +216,12 @@ The `dokploy` database provider keeps an app's Postgres database on a Dokploy in
 
 - A database whose name, user or password in Dokploy differs from the platform's is answered as an error and left alone.
 - When Docker does not release the volume, `delete` fails and names it: remove that volume in Dokploy.
+- A database is `private` or `public` from its creation on. The platform picks private when every app of the scope is deployed to the same Dokploy, at the same url as the connection, and public otherwise.
 - The provider reads no `platform.toml`: `[deploy] project` and `[deploy.environments]` do not move the database. It stays reachable, since the network spans the projects of a server.
 
-### How the app reaches it
+### How the app reaches a private one
 
-The database publishes no port. It answers without TLS at `<service name>:5432` on `dokploy-network`, the network of one Dokploy server. It is created on the server of the scope's application when there is one, else on Dokploy's own host.
+A private database publishes no port. It answers without TLS at `<service name>:5432` on `dokploy-network`, the network of one Dokploy server. It is created on the server of the scope's application when there is one, else on Dokploy's own host.
 
 | Target | Reaches the database |
 |---|---|
@@ -240,11 +241,35 @@ networks:
     external: true
 ```
 
+### Public databases
+
+A public database answers on an external port of its server, between 20000 and 29999, and only with TLS. `ensure` does it in this order:
+
+1. It sets the container's command. The container makes a self-signed certificate each time it starts, and gives Postgres a `pg_hba.conf` that takes connections from outside with TLS and the password only. A container that cannot do so does not start.
+2. It saves a free external port, and Dokploy deploys the database with it.
+3. It checks that the container that runs is the one with these rules, then connects to the port and answers `ready` once the server offers TLS and refuses a session without it.
+
+- **A server that takes plaintext** gets its port closed, and the database is stopped when the port is not seen closed. It stays closed, with the reason in the error and a mark in the service's description, until its configuration changes or it is deleted.
+- **Open the port in the server's firewall.** When nothing answers within a minute, the error names the address and the port. Asking again tries the same port.
+- **The address** is the one Dokploy holds for the server: the IP of the remote server, or the instance's own under its web server settings. Without a public one there, it is the host of the connection's url.
+- **Who is let in.** An app with fixed public addresses is let in from those only; without fixed addresses, any address can try. Every connection needs TLS and the password. `ensure` applies changed addresses by deploying the database again on the same volume, with a short interruption; until then `status` answers it `ready` and says it runs with the rules it was created with.
+- **Private networks are always let in**, with TLS and the password: `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`.
+- **An app on the database's own server** reaches its public address through Docker's proxy, which shows the server's gateway instead of the client. The gateway is let in only when the server's own address is one of the app's, and then so is any other client the proxy hides, as it can do over IPv6: they still need TLS and the password.
+- **Fixed addresses of an app on Dokploy** are those of the servers its application or compose service runs on, as Dokploy holds them. When Dokploy cannot be asked, holds no public IP for the server, or the target does not name its service on an instance with several servers, the platform gets an error and never opens the database to any address instead. A server that leaves by another address is not recognized: correct the IP in Dokploy.
+- The API key needs to read Docker containers in Dokploy, which an owner or an admin can.
+
+The certificate is self-signed, so it encrypts and does not prove which server answers. `DATABASE_URL` carries `sslmode=require`:
+
+| Client | With `sslmode=require` |
+|---|---|
+| libpq, psycopg, asyncpg, pgx, postgres.js, Prisma up to 6 | connects |
+| Node's `pg` 8, and Prisma 7 or newer over it | verifies the certificate and refuses it. Add `uselibpqcompat=true` to the url, or take `sslmode` out of it and pass `ssl: { rejectUnauthorized: false }`: an `sslmode` in the url overrides that option |
+
 ## Requirements
 
-- Action Platform 0.112 or newer.
+- Action Platform 0.116 or newer.
 - Dokploy 0.20 or newer (projects with environments; `application.saveDockerProvider`).
-- Dokploy 0.30 or newer for the [databases](#databases) (`postgres.create` without a server, `dockerVolume.removeVolume`).
+- Dokploy 0.30 or newer for the [databases](#databases) (`postgres.create` without a server, `dockerVolume.removeVolume`). A public one needs a Dokploy that keeps the `args` of a container; an older one is refused and publishes nothing.
 - An API key **without a rate limit** (Settings > API Keys): a deploy makes more calls than a limited key allows and gets 401 half-way.
 - The image published before the deploy: on GitHub, the overlay's workflow does it on every release. Another CI publishes `<image>:<version>` itself; the `image.published` check waits for it.
 - The container listens on `$PORT` (8000 in the overlay's Dockerfile).
@@ -272,7 +297,8 @@ Tests never reach the network: `tests/fake.py` is a Dokploy in memory.
 | `client/client.py` | `Api`: the Dokploy REST API |
 | `client/settings.py` | where a value comes from: argument, job env, process env, options file |
 | `domain/domains.py` | `Domains`: the scope's domain, or one Dokploy generates |
-| `database/provider.py` | `DokployDatabaseProvider`: the core's `DatabaseProvider` contract; `database/service.py` is its API calls |
+| `database/provider.py` | `DokployDatabaseProvider`: the core's `DatabaseProvider` contract; `database/service.py` is its API calls, `database/public.py` opens a public one, `database/tls.py` is its container's script and `database/probe.py` the `Probe` that asks it for TLS |
+| `deploy/origin.py` | where the workloads of both targets connect from: the instance's network, the servers' addresses |
 | `access/access.py` | `DokployAccess`: the access provider (members, roles, project access) |
 | `tools/tools.py`, `tools/cli.py` | read-only views for MCP and the terminal |
 

@@ -9,6 +9,7 @@ from action_platform.core.exception import DeployError
 from action_platform.runtime.logging import emit
 
 from apx_dokploy.client.abc import Api, Record
+from apx_dokploy.client.instance import address_of
 from apx_dokploy.deploy.spec import Spec
 from apx_dokploy.domain.abc import Domains
 
@@ -57,7 +58,7 @@ class DokployDomains(Domains):
 
         try:
             existing = {str(d.get("host")).lower(): d for d in self._of(app)}
-            address = self._address(app)
+            address = address_of(self.api, app)
         except DeployError as e:
             return [binding(h, FAILED, str(e)) for h in spec.hostnames]
 
@@ -129,12 +130,6 @@ class DokployDomains(Domains):
             "certificateType": "letsencrypt" if secure else "none",
             "domainType": "application",
         }
-
-    def _address(self, app: Record) -> str:
-        """The IP of the server the application runs on; empty when Dokploy does not know it."""
-        server = app.get("server") or {}
-
-        return str(server.get("ipAddress") or self.api.get("settings.getIp") or "")
 
     def _unreached(self, app: Record, hostname: str, address: str) -> str | None:
         """Why Dokploy does not see `hostname` reaching the server, None when it does, a CDN in front included."""

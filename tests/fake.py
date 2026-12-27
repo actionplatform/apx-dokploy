@@ -24,6 +24,11 @@ class FakeDokploy:
         self.volumes: set[str] = set()
         self.members: list[dict[str, Any]] = []
         self.invitations: list[dict[str, Any]] = []
+        self.servers: list[dict[str, Any]] = []
+        self.ip = "203.0.113.7"
+        self.used_ports: set[int] = set()
+        self.keeps_args = True
+        self.containers: dict[str, list[str]] = {}
 
     def send(self, method: str, target: str, body: dict | None, key: str) -> Any:
         procedure = target.split("/api/")[1].split("?")[0]
@@ -33,7 +38,9 @@ class FakeDokploy:
         if key not in self.keys:
             raise ApiError(401, "UNAUTHORIZED")
 
-        return getattr(self, procedure.replace(".", "_"))(body or query)
+        answer = getattr(self, procedure.replace(".", "_"))(body or query)
+
+        return dict(answer) if procedure == "postgres.one" else answer
 
     def settings_getDokployVersion(self, _: dict) -> str:
         return "v0.26.1"
@@ -216,6 +223,46 @@ class FakeDokploy:
         database = self._postgres(body["postgresId"])
         database["applicationStatus"] = self.deploy_ends
 
+        if self.deploy_ends == "done":
+            self.containers[database["appName"]] = database.get("args") or []
+
+        return database
+
+    def postgres_update(self, body: dict) -> bool:
+        """An older Dokploy drops the fields it does not know without a word."""
+        kept = {k: v for k, v in body.items() if self.keeps_args or k != "args"}
+        self._postgres(body["postgresId"]).update(kept)
+
+        return True
+
+    def postgres_saveExternalPort(self, body: dict) -> dict:
+        port = body["externalPort"]
+
+        if port in self.used_ports:
+            raise ApiError(
+                409, f"Port {port} is already in use by a host-level service"
+            )
+
+        self._postgres(body["postgresId"])["externalPort"] = port
+
+        return self.postgres_deploy(body)
+
+    def docker_getContainersByAppNameMatch(self, query: dict) -> list:
+        """Dokploy matches the beginning of the name, so a longer one is found too."""
+        return [
+            {"containerId": name, "name": f"{name}.1.x9", "state": "running"}
+            for name in self.containers
+            if name.startswith(query["appName"])
+        ]
+
+    def docker_getConfig(self, query: dict) -> dict:
+        return {"Config": {"Cmd": self.containers[query["containerId"]]}}
+
+    def postgres_stop(self, body: dict) -> dict:
+        database = self._postgres(body["postgresId"])
+        self.containers.pop(database["appName"], None)
+        database["applicationStatus"] = "idle"
+
         return database
 
     def postgres_remove(self, body: dict) -> dict:
@@ -299,7 +346,10 @@ class FakeDokploy:
         return {"isValid": True, "resolvedIp": found}
 
     def settings_getIp(self, _: dict) -> str:
-        return "203.0.113.7"
+        return self.ip
+
+    def server_all(self, _: dict) -> list:
+        return self.servers
 
     def _env(self, environment_id: str) -> dict:
         for p in self.projects:
