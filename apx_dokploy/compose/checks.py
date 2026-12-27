@@ -10,6 +10,7 @@ from apx_dokploy.compose.environment import pinned, repository_of
 from apx_dokploy.compose.service import ComposeService, services_of
 from apx_dokploy.compose.spec import ComposeSpec
 from apx_dokploy.deploy.abc import Registry
+from apx_dokploy.deploy.registry import RegistryDenied
 
 
 def settings_check(spec: ComposeSpec) -> Check:
@@ -97,27 +98,40 @@ def compose_check(
     return Check("compose.service", True, f"{spec.compose} takes {spec.tag}"), compose
 
 
+def published(spec: ComposeSpec, registry: Registry, image: str) -> bool:
+    """Whether the registry has `image` at the release's version; the saved credential is sent only to a registry that refuses to answer without one."""
+    name = repository_of(image)
+
+    try:
+        return registry.exists(name, spec.version)
+    except RegistryDenied:
+        if not (spec.registry_username and spec.registry_password):
+            raise
+
+    return registry.exists(
+        name, spec.version, spec.registry_username, spec.registry_password
+    )
+
+
 def unpublished(spec: ComposeSpec, registry: Registry, images: list[str]) -> list[str]:
     """The images of the release the registry does not have yet."""
-    return [
-        image
-        for image in sorted(set(images))
-        if not registry.exists(
-            repository_of(image),
-            spec.version,
-            spec.registry_username,
-            spec.registry_password,
-        )
-    ]
+    return [i for i in sorted(set(images)) if not published(spec, registry, i)]
 
 
 def images_check(spec: ComposeSpec, registry: Registry, compose: Record) -> Check:
-    """Only a warning: the targets this one runs after publish the images in the same deploy."""
+    """A missing image only warns: the targets this one runs after publish it in the same deploy. A registry that refuses to answer blocks."""
     env = str(compose.get("env") or "")
     images = sorted(set(pinned(env, spec.variables, spec.version).values()))
 
     try:
         missing = unpublished(spec, registry, images)
+    except RegistryDenied as e:
+        return Check(
+            "image.published",
+            False,
+            str(e),
+            fix="save a registry_username and registry_password that can read the images",
+        )
     except DeployError as e:
         return Check("image.published", False, str(e), severity="warning")
 

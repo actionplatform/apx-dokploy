@@ -631,6 +631,14 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(
             registry._split("acme/shop"), ("registry-1.docker.io", "acme/shop")
         )
+        self.assertEqual(
+            registry._split("docker.io/acme/shop"),
+            ("registry-1.docker.io", "acme/shop"),
+        )
+        self.assertEqual(
+            registry._split("index.docker.io/nginx"),
+            ("registry-1.docker.io", "library/nginx"),
+        )
         self.assertEqual(registry._split("ghcr.io/acme/shop"), ("ghcr.io", "acme/shop"))
         self.assertEqual(
             registry._split("localhost:5000/shop"), ("localhost:5000", "shop")

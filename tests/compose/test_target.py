@@ -195,6 +195,23 @@ class ComposeCase(unittest.TestCase):
             **extra,
         )
 
+    def with_credential(self):
+        ctx = self.ctx()
+        ctx.env = {
+            **ctx.env,
+            "AP_DOKPLOY_REGISTRY_USERNAME": "bot",
+            "AP_DOKPLOY_REGISTRY_PASSWORD": "token",
+        }
+
+        return ctx
+
+    @staticmethod
+    def private(image, tag, username=None, password=None):
+        if not username:
+            raise registry.RegistryDenied("registry answered 401")
+
+        return True
+
     def target(self, **changes):
         return DokployComposeTarget(**{**OPTIONS, **changes})
 
@@ -266,6 +283,29 @@ class DeployTest(ComposeCase):
         result = self.deploy()
 
         self.assertTrue(result.ok, result.error)
+
+    def test_a_public_image_is_asked_without_the_saved_credential(self):
+        asked = []
+
+        with mock.patch.object(
+            registry, "image_exists", lambda *a: asked.append(a) or True
+        ):
+            result = self.deploy(ctx=self.with_credential())
+
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual({a[2:] for a in asked}, {(None, None)})
+
+    def test_the_saved_credential_goes_to_a_registry_that_asks_for_one(self):
+        with mock.patch.object(registry, "image_exists", self.private):
+            result = self.deploy(ctx=self.with_credential())
+
+        self.assertTrue(result.ok, result.error)
+
+    def test_a_registry_that_refuses_blocks_before_the_deploy(self):
+        with mock.patch.object(registry, "image_exists", self.private):
+            checks = {c.id: c for c in self.target().readiness(self.ctx())}
+
+        self.assertTrue(checks["image.published"].blocking)
 
     def test_images_that_never_come_leave_the_compose_alone(self):
         self.published = set()

@@ -13,6 +13,8 @@ from action_platform.core.exception import DeployError
 from apx_dokploy.deploy.abc import Registry
 
 TIMEOUT = 30
+DOCKER_HUB = "registry-1.docker.io"
+DOCKER_HUB_NAMES = ("docker.io", "index.docker.io", DOCKER_HUB)
 MANIFEST_TYPES = ", ".join(
     [
         "application/vnd.oci.image.index.v1+json",
@@ -78,12 +80,15 @@ def image_exists(
 def _split(image: str) -> tuple[str, str]:
     head, _, rest = image.partition("/")
 
+    if rest and head in DOCKER_HUB_NAMES:
+        return DOCKER_HUB, rest if "/" in rest else f"library/{rest}"
+
     if rest and ("." in head or ":" in head or head == "localhost"):
         return head, rest
 
     name = image if "/" in image else f"library/{image}"
 
-    return "registry-1.docker.io", name
+    return DOCKER_HUB, name
 
 
 def _head(target: str, authorization: str | None) -> tuple[int, str]:
