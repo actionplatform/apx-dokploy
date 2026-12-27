@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.14.0 — 2026-12-27
+
+### Features
+- **database:** keep an app's Postgres database on Dokploy (actionplatform/action-platform#3074) (#117)
+
 ## v0.13.2 — 2026-12-27
 
 ### Bug Fixes
