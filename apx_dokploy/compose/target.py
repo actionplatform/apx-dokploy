@@ -203,6 +203,16 @@ class DokployComposeTarget(DeployTarget):
             details=images,
         )
 
+    def live_version(self, ctx: Context) -> str | None:
+        """The version all the images share; None when they differ, since a deployment names the version of one component only."""
+        compose = self._current(ctx)
+        tags = {tag_of(image) for image in self._images(compose).values()}
+
+        if compose.get("composeStatus") != "done" or len(tags) != 1:
+            return None
+
+        return tags.pop() or None
+
     def verify(self, version: str, stage: str | None = None) -> bool:
         """Whether an image of the compose is pinned at `version` and its last deployment ended well."""
         compose = self._current(self._context())

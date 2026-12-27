@@ -517,6 +517,19 @@ class ReadBackTest(ComposeCase):
         self.assertFalse(target.verify("3.0.0"))
         self.assertEqual(target.url("2.0.0"), "https://shop.test")
 
+    def test_live_version_only_when_the_images_agree(self):
+        target = self.target()
+
+        self.assertIsNone(target.live_version(self.ctx()))
+
+        self.instance.compose["env"] = SETTINGS.replace("web:2.0.0", "web:1.0.0")
+
+        self.assertEqual(target.live_version(self.ctx()), "1.0.0")
+
+        self.instance.compose["composeStatus"] = "error"
+
+        self.assertIsNone(target.live_version(self.ctx()))
+
     def test_rollback_is_refused(self):
         with self.assertRaises(NotImplementedError):
             self.target().rollback(self.ctx())
