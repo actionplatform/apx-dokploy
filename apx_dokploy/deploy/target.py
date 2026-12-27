@@ -62,10 +62,12 @@ from apx_dokploy.deploy.registry import OciRegistry
 from apx_dokploy.deploy.spec import Options, Spec
 from apx_dokploy.deploy.status import diagnosis_of, is_deployed
 from apx_dokploy.domain.domains import DokployDomains
+from apx_dokploy.proxy.traefik import TraefikProxy
 
 
 class DokployTarget(DeployTarget):
     name = "dokploy"
+    proxy_options = frozenset({"protocol", "connect_timeout", "response_timeout"})
     registry: Registry = OciRegistry()
     health: Health = HttpHealth()
 
@@ -137,6 +139,7 @@ class DokployTarget(DeployTarget):
             provisioner=DokployProvisioner(api),
             domains=DokployDomains(api),
             deployments=DokployDeployments(api),
+            proxy=TraefikProxy(api),
         )
 
     def checks(self, spec: Spec) -> list[Readiness]:

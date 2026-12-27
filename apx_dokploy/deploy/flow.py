@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from action_platform.core.context import DeployResult
+from action_platform.core.exception import DeployError
 from action_platform.runtime.logging import emit, logger
 
 from apx_dokploy.client.abc import Record
@@ -32,6 +33,12 @@ def settle(
     ok = status == "done"
     reason = None if ok else parts.deployments.failure(app)
     url = parts.domains.url_of(app, spec.borrowed)
+
+    if ok:
+        try:
+            parts.proxy.apply(app, spec)
+        except DeployError as e:
+            ok, status, reason = False, "without its proxy options", str(e)
 
     if ok and url and spec.health:
         unhealthy = health.answers(url.rstrip("/") + spec.health, alive=spec.alive)
@@ -78,11 +85,18 @@ def ship(parts: Parts, health: Health, spec: Spec, name: str) -> DeployResult:
 
 
 def bound(parts: Parts, spec: Spec, app: Record, result: DeployResult) -> DeployResult:
-    """`result` with the bindings of the hostnames the platform handed."""
+    """`result` with the bindings of the hostnames the platform handed, each on a route with the scope's proxy options."""
     bindings = parts.domains.bind(app, spec)
 
-    if bindings:
-        result.domains = bindings
+    if not bindings:
+        return result
+
+    result.domains = bindings
+
+    try:
+        parts.proxy.apply(app, spec)
+    except DeployError as e:
+        result.ok, result.error = False, str(e)
 
     return result
 

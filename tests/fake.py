@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any
 from urllib import parse
 
+import yaml
+
 from apx_dokploy.client.abc import Api
 from apx_dokploy.client.client import ApiError
 
@@ -16,6 +18,7 @@ class FakeDokploy:
         self.deployments: dict[str, list[dict[str, Any]]] = {}
         self.resolves: dict[str, str] = {}
         self.calls: list[tuple[str, str, Any]] = []
+        self.traefik: dict[str, str] = {}
         self.deploy_ends = deploy_ends
         self.keys = {"good"}
         self.volumes: set[str] = set()
@@ -136,6 +139,31 @@ class FakeDokploy:
 
         return True
 
+    def application_readTraefikConfig(self, query: dict) -> str | None:
+        app = self._app(query["applicationId"])
+
+        return self.traefik.get(app["appName"])
+
+    def application_updateTraefikConfig(self, body: dict) -> bool:
+        app = self._app(body["applicationId"])
+        self.traefik[app["appName"]] = body["traefikConfig"]
+
+        return True
+
+    def _route(self, domain: dict) -> None:
+        """Dokploy writes the service of a domain again each time it creates or updates it."""
+        name = self._app(domain["applicationId"])["appName"]
+        config = yaml.safe_load(self.traefik.get(name) or "") or {"http": {}}
+        services = config["http"].setdefault("services", {})
+        number = domain["domainId"].rpartition("-")[2]
+        services[f"{name}-service-{number}"] = {
+            "loadBalancer": {
+                "servers": [{"url": f"http://{name}:{domain['port']}"}],
+                "passHostHeader": True,
+            }
+        }
+        self.traefik[name] = yaml.safe_dump(config)
+
     def application_deploy(self, body: dict) -> dict:
         app = self._app(body["applicationId"])
         app["applicationStatus"] = self.deploy_ends
@@ -239,6 +267,7 @@ class FakeDokploy:
         held = self.domains.setdefault(body["applicationId"], [])
         domain = {**body, "domainId": f"{body['applicationId']}-{len(held) + 1}"}
         held.append(domain)
+        self._route(domain)
 
         return domain
 
@@ -250,6 +279,7 @@ class FakeDokploy:
             if d["domainId"] == body["domainId"]
         )
         domain.update(body)
+        self._route(domain)
 
         return domain
 

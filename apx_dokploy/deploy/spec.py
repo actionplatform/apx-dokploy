@@ -75,6 +75,44 @@ class Source:
 
 
 @dataclass(frozen=True)
+class ProxyOptions:
+    """What the scope sets for the proxy in front of the application; an empty protocol and a timeout of 0 are not set."""
+
+    protocol: str = ""
+    connect_timeout: int = 0
+    response_timeout: int = 0
+
+    @classmethod
+    def of(cls, ctx: Context) -> ProxyOptions | None:
+        """None when the platform does not say: a scope it does not know, or an action-platform before the options."""
+        found = getattr(ctx, "proxy", None)
+
+        if found is None:
+            return None
+
+        return cls(found.protocol, found.connect_timeout, found.response_timeout)
+
+    @property
+    def timed(self) -> bool:
+        return bool(self.connect_timeout or self.response_timeout)
+
+    @property
+    def any(self) -> bool:
+        return bool(self.protocol) or self.timed
+
+    def __str__(self) -> str:
+        said = [
+            self.protocol,
+            f"connect timeout {self.connect_timeout}s" if self.connect_timeout else "",
+            f"response timeout {self.response_timeout}s"
+            if self.response_timeout
+            else "",
+        ]
+
+        return ", ".join(s for s in said if s) or "the proxy's defaults"
+
+
+@dataclass(frozen=True)
 class Options:
     """What `[deploy]` in platform.toml passes to the target."""
 
@@ -114,6 +152,7 @@ class Spec:
     source: Source | None = None
     serves: bool = True
     hostnames: tuple[str, ...] = ()
+    proxy: ProxyOptions | None = None
 
     @classmethod
     def of(cls, ctx: Context, options: Options) -> Spec:
@@ -159,6 +198,7 @@ class Spec:
             source=source,
             serves=bool(declared) or options.health != "",
             hostnames=_hostnames(ctx),
+            proxy=ProxyOptions.of(ctx),
         )
 
     @property
