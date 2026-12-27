@@ -27,6 +27,7 @@ Self-hosting on [Dokploy](https://dokploy.com) usually ends in a build running o
 - **Provisioning.** Dokploy project, environment and application are created on the first deploy, the domain included when `[deploy.domains]` names one.
 - **Readiness before the deploy.** Settings, image published at the registry, API key and application state, run by the platform after every release.
 - **Access management.** Members, roles and project access of the instance's organization through the platform's service access.
+- **Databases.** A Postgres database per scope, created next to the application and reached on the internal network, for the platform's database service.
 - **Read tools.** `dokploy_projects`, `dokploy_applications` and `dokploy_deployments` for MCP, and `action-platform dokploy projects|applications|deployments` for the terminal.
 
 ## Install
@@ -185,10 +186,48 @@ The plugin brings the `dokploy` service to the platform's service access: who be
 - Revoking `org` from a pending invitation cancels it. Revoking it from an accepted member calls Dokploy's `user.remove`, which on a self-hosted instance **deletes the user** from the instance, not only from the organization.
 - Granting or revoking `project/<name>` keeps the member's other permissions as they are.
 
+## Databases
+
+The `dokploy` database provider keeps an app's Postgres database on a Dokploy instance. Its connection asks for two values, separate from the plugin's options: `url` and `api_key` (a secret, created without a rate limit).
+
+| Call | What it does in Dokploy |
+|---|---|
+| `check` | reads the projects and the version with the key |
+| `ensure` | finds the database by its reference, else by name (`<app>-<database>`) in the scope's environment. When there is none, it creates the project and the environment the deploy target would use, then a Postgres service from `postgres:<version>`, and deploys it. A database that never started, was stopped or failed is deployed again on the same volume. It never recreates, resets or changes an existing one |
+| `status` | reads it; `pending` while Dokploy deploys, `ready` once it is `done`, `error` otherwise |
+| `delete` | removes the service, then its `<host>-data` volume. The environment, the project and every other service stay |
+
+- A database whose name, user or password in Dokploy differs from the platform's is answered as an error and left alone.
+- When Docker does not release the volume, `delete` fails and names it: remove that volume in Dokploy.
+- The provider reads no `platform.toml`: `[deploy] project` and `[deploy.environments]` do not move the database. It stays reachable, since the network spans the projects of a server.
+
+### How the app reaches it
+
+The database publishes no port. It answers without TLS at `<service name>:5432` on `dokploy-network`, the network of one Dokploy server. It is created on the server of the scope's application when there is one, else on Dokploy's own host.
+
+| Target | Reaches the database |
+|---|---|
+| `dokploy` | yes: Dokploy puts every application on `dokploy-network`, unless it was detached from it |
+| `dokploy/compose` | only the services on `dokploy-network`: those with a domain, those attached to it in Dokploy, and those whose compose file joins it |
+| `dokploy/compose` with isolated deployment | no: Dokploy puts the services on the compose's own network only. The compose file has to join `dokploy-network` itself |
+
+A compose service with no domain, or in an isolated deployment, joins the network in its file:
+
+```yaml
+services:
+  api:
+    networks: [default, dokploy-network]
+
+networks:
+  dokploy-network:
+    external: true
+```
+
 ## Requirements
 
-- Action Platform 0.33 or newer.
+- Action Platform 0.112 or newer.
 - Dokploy 0.20 or newer (projects with environments; `application.saveDockerProvider`).
+- Dokploy 0.30 or newer for the [databases](#databases) (`postgres.create` without a server, `dockerVolume.removeVolume`).
 - An API key **without a rate limit** (Settings > API Keys): a deploy makes more calls than a limited key allows and gets 401 half-way.
 - The image published before the deploy: on GitHub, the overlay's workflow does it on every release. Another CI publishes `<image>:<version>` itself; the `image.published` check waits for it.
 - The container listens on `$PORT` (8000 in the overlay's Dockerfile).
@@ -216,6 +255,7 @@ Tests never reach the network: `tests/fake.py` is a Dokploy in memory.
 | `client/client.py` | `Api`: the Dokploy REST API |
 | `client/settings.py` | where a value comes from: argument, job env, process env, options file |
 | `domain/domains.py` | `Domains`: the scope's domain, or one Dokploy generates |
+| `database/provider.py` | `DokployDatabaseProvider`: the core's `DatabaseProvider` contract; `database/service.py` is its API calls |
 | `access/access.py` | `DokployAccess`: the access provider (members, roles, project access) |
 | `tools/tools.py`, `tools/cli.py` | read-only views for MCP and the terminal |
 

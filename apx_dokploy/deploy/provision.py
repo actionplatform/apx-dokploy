@@ -37,9 +37,7 @@ class DokployProvisioner(Provisioner):
         if found:
             return self._full(found[0])
 
-        place = spec.location
-        project = self._ensure_project(place)
-        environment = self._ensure_environment(project, place, spec)
+        environment = self._place(spec.location, spec)
 
         app = self.api.post(
             "application.create",
@@ -53,6 +51,17 @@ class DokployProvisioner(Provisioner):
         emit(f"dokploy: created application {spec.app_name}")
 
         return app
+
+    def environments(self, spec: Spec) -> list[Record]:
+        found = [self._environment(self._project(p), p) for p in spec.locations]
+
+        return [environment for environment in found if environment is not None]
+
+    def ensure_environment(self, spec: Spec) -> Record:
+        return self._place(self.locate(spec), spec)
+
+    def _place(self, place: Location, spec: Spec) -> Record:
+        return self._ensure_environment(self._ensure_project(place), place, spec)
 
     def _ensure_project(self, place: Location) -> Record:
         project = self._project(place)
