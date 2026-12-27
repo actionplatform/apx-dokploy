@@ -6,7 +6,7 @@ import random
 import re
 import time
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from action_platform.core.exception import DeployError
 from action_platform.runtime.logging import emit
@@ -41,7 +41,10 @@ STATUS_SECONDS = 10
 CONTAINER_ATTEMPTS = 15
 CONTAINER_PAUSE = 3
 CLOSED = "the database took connections without TLS, so its port was closed: it stays closed until its configuration changes or it is deleted"
+EARLIER = "it runs with the access rules it was created with, not the current ones"
 CLOSED_MARK = re.compile(r"\s*\[closed without TLS: [0-9a-f]+\]")
+
+Container = Literal["current", "other", "none"]
 
 
 class Publisher:
@@ -72,11 +75,11 @@ class Publisher:
             return failed(record, spec, str(e))
 
     def status(self, record: Record, spec: DatabaseSpec) -> DatabaseInfo:
+        """The database as it answers. One that still runs with earlier access rules is ready and says so: only `ensure` applies the current ones."""
         host = self._host(record)
-        wanted = self._script(spec, host)
         port = port_of(record)
 
-        if is_closed(record, wanted):
+        if CLOSED_MARK.search(str(record.get("description"))):
             return failed(record, spec, CLOSED)
 
         if state_of(record) != "ready":
@@ -85,13 +88,17 @@ class Publisher:
         if not port:
             return failed(record, spec, "the database has no external port in Dokploy")
 
-        if not self._runs(record, wanted):
-            return failed(record, spec, "the container runs with other access rules")
+        running = self._running(record, self._script(spec, host))
+
+        if running == "none":
+            return replace(public_info(record, spec), state="pending")
 
         answer = self.probe.ask(host, port, STATUS_SECONDS)
 
         if answer == "tls":
-            return public_info(record, spec, host=host)
+            detail = EARLIER if running == "other" else ""
+
+            return replace(public_info(record, spec, host=host), detail=detail)
 
         if answer == "plaintext":
             return failed(record, spec, f"port {port} takes connections without TLS")
@@ -168,9 +175,12 @@ class Publisher:
         self, record: Record, spec: DatabaseSpec, host: str, wanted: str
     ) -> DatabaseInfo:
         """Ready once the container that runs is the one of the wanted script and its port answers with TLS only."""
-        if not self._settles(record, wanted):
+        running = self._settled(record, wanted)
+
+        if running == "other":
             self._save(record)
 
+        if running != "current":
             return failed(
                 record,
                 spec,
@@ -190,18 +200,21 @@ class Publisher:
 
         return failed(record, spec, CLOSED)
 
-    def _settles(self, record: Record, wanted: str) -> bool:
-        for attempt in range(CONTAINER_ATTEMPTS):
-            if attempt:
-                time.sleep(CONTAINER_PAUSE)
+    def _settled(self, record: Record, wanted: str) -> Container:
+        """What runs once the wanted script does, else at the last look."""
+        running = self._running(record, wanted)
 
-            if self._runs(record, wanted):
-                return True
+        for _ in range(CONTAINER_ATTEMPTS - 1):
+            if running == "current":
+                break
 
-        return False
+            time.sleep(CONTAINER_PAUSE)
+            running = self._running(record, wanted)
 
-    def _runs(self, record: Record, wanted: str) -> bool:
-        """Whether every running container of the service was started with the wanted script."""
+        return running
+
+    def _running(self, record: Record, wanted: str) -> Container:
+        """`current` when every running container of the service was started with the wanted script, `other` when one was not, `none` when Dokploy lists none it can read."""
         server = {"serverId": record["serverId"]} if record.get("serverId") else {}
         name = record["appName"]
         found = self.api.get(
@@ -214,13 +227,15 @@ class Publisher:
             and str(container.get("name")).startswith(f"{name}.")
         ]
         details = [
-            self.api.get("docker.getConfig", containerId=container, **server) or {}
+            self.api.get("docker.getConfig", containerId=container, **server)
             for container in running
         ]
+        started = [detail["Config"].get("Cmd") for detail in details if detail]
 
-        return bool(details) and all(
-            (detail.get("Config") or {}).get("Cmd") == [wanted] for detail in details
-        )
+        if not started:
+            return "none"
+
+        return "current" if all(cmd == [wanted] for cmd in started) else "other"
 
     def _close(self, record: Record, host: str, wanted: str) -> None:
         """Take the external port away and remember why; a database that is not seen closed is stopped."""

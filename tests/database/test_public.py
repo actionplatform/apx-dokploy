@@ -410,13 +410,24 @@ class SourcesTest(PublicCase):
         info = self.provider.ensure(PUBLIC)
         self.fake.containers[self.record(info)["appName"]] = ["earlier"]
 
-        self.assertIn("other access rules", self.provider.status(PUBLIC).detail)
-
         stale = self.provider.ensure(PUBLIC)
 
         self.assertEqual(stale.state, "error")
         self.assertIn("does not run", stale.detail)
         self.assertEqual(self.provider.ensure(PUBLIC).state, "ready")
+
+    def test_no_container_listed_restarts_nothing(self):
+        info = self.provider.ensure(PUBLIC)
+        running = dict(self.fake.containers)
+        self.fake.containers.clear()
+        self.fake.calls.clear()
+
+        self.assertEqual(self.provider.ensure(PUBLIC).state, "error")
+
+        self.fake.containers.update(running)
+
+        self.assertEqual(self.provider.ensure(PUBLIC), info)
+        self.assertEqual(self.written(), [])
 
     def test_the_databases_own_address_lets_the_gateway_in_with_tls(self):
         info = self.provider.ensure(replace(PUBLIC, sources=("198.51.100.4/32",)))
@@ -469,6 +480,44 @@ class StatusTest(PublicCase):
 
             self.assertEqual((info.state, info.tls), ("error", False))
             self.assertEqual(self.written(), [])
+
+    def test_changed_rules_stay_ready_and_are_said_until_they_are_applied(self):
+        created = self.provider.ensure(PUBLIC)
+        limited = replace(PUBLIC, sources=("198.51.100.4/32",))
+        self.fake.calls.clear()
+
+        info = self.provider.status(limited)
+
+        self.assertIn("rules it was created with", info.detail)
+        self.assertEqual(replace(info, detail=""), created)
+        self.assertEqual(self.written(), [])
+
+        self.answer("plaintext")
+
+        self.assertEqual(self.provider.status(limited).state, "error")
+
+        self.answer("tls")
+        self.provider.ensure(limited)
+
+        self.assertEqual(self.provider.status(limited), created)
+
+    def test_a_closed_port_is_said_whatever_the_sources(self):
+        self.answer("plaintext", "none")
+        closed = self.provider.ensure(PUBLIC)
+
+        info = self.provider.status(replace(PUBLIC, sources=("198.51.100.4/32",)))
+
+        self.assertEqual((info.state, info.detail), ("error", closed.detail))
+
+    def test_no_container_yet_is_pending_and_not_probed(self):
+        self.provider.ensure(PUBLIC)
+        self.fake.containers.clear()
+        self.answer("none")
+
+        info = self.provider.status(PUBLIC)
+
+        self.assertEqual((info.state, info.detail), ("pending", ""))
+        self.assertEqual(self.provider.probe.asked, [])
 
     def test_one_without_a_port_is_an_error(self):
         self.record(self.provider.ensure(PUBLIC))["externalPort"] = None
