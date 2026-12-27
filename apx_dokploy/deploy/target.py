@@ -35,17 +35,20 @@ a deploy job) or `DOKPLOY_API_KEY` on a machine.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from action_platform.abc import DeployTarget
+from action_platform.abc.network import Origin
 from action_platform.core.context import Check, Context, DeployResult, Diagnosis
 from action_platform.core.exception import DeployError
 from action_platform.runtime.logging import logger
 
 from apx_dokploy.client.abc import Record
 from apx_dokploy.client.client import Dokploy
+from apx_dokploy.client.settings import setting
 from apx_dokploy.deploy.abc import Health, Readiness, Registry
 from apx_dokploy.deploy.checks import (
     ApiCheck,
@@ -56,6 +59,12 @@ from apx_dokploy.deploy.checks import (
 from apx_dokploy.deploy.deployments import DokployDeployments
 from apx_dokploy.deploy.flow import rebind, ship
 from apx_dokploy.deploy.health import HttpHealth
+from apx_dokploy.deploy.origin import (
+    addresses_of,
+    applications,
+    connected,
+    origin_of,
+)
 from apx_dokploy.deploy.parts import Parts
 from apx_dokploy.deploy.provision import DokployProvisioner
 from apx_dokploy.deploy.registry import OciRegistry
@@ -104,6 +113,26 @@ class DokployTarget(DeployTarget):
             source=dict(source or {}),
         )
         self._last: Context | None = None
+
+    @classmethod
+    def origin(
+        cls, options: Mapping[str, Any], env: Mapping[str, str]
+    ) -> Origin | None:
+        """The private network of the instance the application runs on."""
+        return origin_of(setting("url", options.get("url"), env))
+
+    @classmethod
+    def addresses(
+        cls, options: Mapping[str, Any], env: Mapping[str, str]
+    ) -> tuple[str, ...]:
+        """The public address of each server the application runs on; empty when Dokploy does not say."""
+        try:
+            url = setting("url", options.get("url"), env)
+            api = connected(url, env, options.get("api_key"))
+
+            return addresses_of(api, applications(api, options, env))
+        except Exception:
+            return ()
 
     def environment(self, ctx: Context, variables: dict[str, str]) -> None:
         """Merge `variables` into the application environment this deploy writes before it starts."""

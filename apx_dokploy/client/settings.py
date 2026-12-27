@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from action_platform.core.exception import ActionPlatformError
@@ -16,7 +17,7 @@ PLAIN = {"url": "DOKPLOY_URL", "api_key": "DOKPLOY_API_KEY"}
 def setting(
     key: str,
     explicit: str | None = None,
-    env: dict[str, str] | None = None,
+    env: Mapping[str, str] | None = None,
     options: Any | None = None,
 ) -> str | None:
     name = f"AP_{SLUG}_{key}".upper()
