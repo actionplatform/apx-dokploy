@@ -29,6 +29,7 @@ dokploy = "apx_dokploy:DokployPlugin"
 
 [project.entry-points."action_platform.deploy_target"]
 dokploy = "apx_dokploy.deploy.target:DokployTarget"
+"dokploy/compose" = "apx_dokploy.compose.target:DokployComposeTarget"
 
 [build-system]
 requires = ["setuptools>=68"]

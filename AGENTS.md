@@ -17,7 +17,7 @@ The CI publishes `<image>:<version>` on every release (`docker-publish.yml` from
 - `register` declares only — no I/O at import or in `register`.
 - Never monkey-patch `action_platform.*`.
 - Talk to Dokploy through `client.client.Dokploy` only; tests drive `tests/fake.py`, never the network.
-- One folder per context (`client`, `deploy`, `domain`, `access`, `tools`), each a package with its own `abc.py` where it has contracts: `Api` (`client/client.py`), `Registry` (`deploy/registry.py`), `Provisioner` (`deploy/provision.py`), `Domains` (`domain/domains.py`), `Deployments` (`deploy/deployments.py`), `Health` (`deploy/health.py`), `Readiness` (`deploy/checks.py`). `deploy/target.py` only composes them through `DokployTarget.parts()`; a new behaviour goes in the module that owns it, not in the target.
+- One folder per context (`client`, `deploy`, `compose`, `domain`, `access`, `tools`), each a package with its own `abc.py` where it has contracts: `Api` (`client/client.py`), `Registry` (`deploy/registry.py`), `Provisioner` (`deploy/provision.py`), `Domains` (`domain/domains.py`), `Deployments` (`deploy/deployments.py`), `Health` (`deploy/health.py`), `Readiness` (`deploy/checks.py`). `deploy/target.py` only composes them through `DokployTarget.parts()`; a new behaviour goes in the module that owns it, not in the target.
 - Settings are resolved once per call into a frozen `spec.Spec`; nothing is cached on the target but the last context `verify` and `url` need.
 - `needs` lists every host and environment variable the plugin touches.
 

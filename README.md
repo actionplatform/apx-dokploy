@@ -111,7 +111,37 @@ ssh_key_id = "..."                       # a private repository: the id of an SS
 - The deploy calls `application.saveGitProvider` and `application.saveBuildType` (Dockerfile build), then `application.deploy`; the `image.published` check does not run, and `image` is not needed.
 - Without `branch`, the ref is the tag of the version being deployed, so a rollback builds the earlier tag again.
 - `diagnose` and `verify` read the ref the application was last built from.
-- A compose file source is not supported.
+- A compose service has its own target, [`dokploy/compose`](#compose-services).
+
+### Compose services
+
+`dokploy/compose` rolls a release out on a compose service that already exists in Dokploy. It never creates or deletes one.
+
+```toml
+[[deploy.targets]]
+name = "stack"
+kind = "dokploy/compose"
+stages = ["production"]
+compose = "shop"                         # the service's name, or its id; default: [project] name
+project = "shop"                         # its Dokploy project, when two services share the name
+images = { SHOP_API = "api", SHOP_WEB = "web" }  # variable of the environment -> component
+file = "deploy/docker-compose.yml"       # the compose file, read from the release
+file_component = "api"                   # the component whose releases ship the file
+health = "/health"                       # must answer 2xx on the service's domain
+health_timeout = 300                     # seconds, 300 by default
+prune_images = true                      # remove the server's unused images after a deploy
+removes = ["old-worker"]                 # services a release may drop
+
+[deploy.targets.env]                     # written over the environment on every deploy
+COMPOSE_PROFILES = "jobs"
+```
+
+- **What moves.** A release of `api` moves the tag of every variable mapped to `api` and leaves the others. The repository of each image is the one the variable names now; the variable must be set once in Dokploy. `""` maps a variable to the root release.
+- **The file.** Read from the release tag: a raw service gets its text, a git or GitHub one is pointed at the tag. A release whose file drops a running service, or a service a domain routes to, is refused; `removes` accepts a dropped one.
+- **The end.** The deploy waits up to 30 minutes for the images, then for the Dokploy deployment, then until the running containers have the release's images and `health` answers. It is verified when the containers could be read.
+- **The platform's own compose.** The Dokploy deployment is kept in the deploy journal. When the deploy replaces the worker that runs it, the job goes back to the queue and the next worker follows the same deployment to its end.
+- **A failure** leaves the deployment failed with its reason. Nothing is rolled back, since the migrations may have run: `rollback` is refused.
+- The url and the key come from the plugin's connection only; `url` and `api_key` on the target are refused.
 
 Plugin options (Plugins → Dokploy → Configure on the platform; on a machine, the environment or `~/.action-platform/plugins/dokploy.json`):
 
@@ -180,6 +210,7 @@ Tests never reach the network: `tests/fake.py` is a Dokploy in memory.
 | `deploy/registry.py` | `Registry`: whether an image tag was published |
 | `deploy/provision.py` | `Provisioner`: project → environment (scope) → application, found in the new place or the old one |
 | `deploy/deployments.py` | `Deployments`: point at the tag, deploy, wait, previous version |
+| `compose/target.py` | `DokployComposeTarget`: a release on a compose service that exists; `compose/flow.py` is its sequence, `compose/service.py` its API calls, `compose/checks.py` its readiness |
 | `deploy/health.py` | `Health`: the app answers its health route after the deploy |
 | `deploy/checks.py` | `Readiness`: settings, image, API key, application state |
 | `client/client.py` | `Api`: the Dokploy REST API |

@@ -117,7 +117,7 @@ class Spec:
 
     @classmethod
     def of(cls, ctx: Context, options: Options) -> Spec:
-        manifest = _manifest(ctx)
+        manifest = manifest_of(ctx)
         name = _name(ctx, manifest, options)
         stage = ctx.stage or "prod"
         project = options.project or _platform_project(ctx) or name
@@ -204,7 +204,7 @@ def _hostnames(ctx: Context) -> tuple[str, ...]:
     return tuple(dict.fromkeys(h.lower().rstrip(".") for h in handed if h))
 
 
-def _read(ctx: Context, name: str) -> str | None:
+def read_text(ctx: Context, name: str) -> str | None:
     """A file of the release through `ctx.files` when the context has it, else from `ctx.repo_root` (action-platform before it)."""
     files = getattr(ctx, "files", None)
 
@@ -216,15 +216,15 @@ def _read(ctx: Context, name: str) -> str | None:
     return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
-def _manifest(ctx: Context) -> dict[str, Any]:
-    text = _read(ctx, MANIFEST)
+def manifest_of(ctx: Context) -> dict[str, Any]:
+    text = read_text(ctx, MANIFEST)
 
     return tomllib.loads(text) if text else {}
 
 
 def exposed(ctx: Context, dockerfile: str) -> int | None:
     """The port the app's Dockerfile declares with its last `EXPOSE`, the one of the stage that runs; None without one."""
-    found = EXPOSE.findall(_read(ctx, dockerfile) or "")
+    found = EXPOSE.findall(read_text(ctx, dockerfile) or "")
 
     return int(found[-1]) if found else None
 

@@ -29,9 +29,10 @@ class ApiError(DeployError):
 class Dokploy(Api):
     """One Dokploy instance: `get` and `post` against its API with the key."""
 
-    def __init__(self, url: str, api_key: str) -> None:
+    def __init__(self, url: str, api_key: str, timeout: int = TIMEOUT) -> None:
         self.url = url.rstrip("/")
         self.api_key = api_key
+        self.timeout = timeout
 
     def get(self, procedure: str, **query: Any) -> Any:
         target = f"{self.url}/api/{procedure}"
@@ -48,7 +49,7 @@ class Dokploy(Api):
         headers = {"x-api-key": self.api_key, "accept": "application/json"}
 
         try:
-            with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
+            with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
                 response = client.request(method, target, json=body, headers=headers)
                 response.raise_for_status()
                 text = response.text
