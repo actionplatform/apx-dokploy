@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 
 from action_platform.core.exception import DeployError
+from action_platform.runtime import dispatch
 from action_platform.runtime.logging import emit
 
 from apx_dokploy.client.abc import Api, Record
@@ -112,7 +113,7 @@ class DokployDeployments(Deployments):
             if status in FINAL:
                 return status
 
-            time.sleep(POLL)
+            dispatch.pause(POLL)
 
         return "timeout"
 

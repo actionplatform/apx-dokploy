@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import time
-
 import httpx
+from action_platform.runtime import dispatch
 
 from apx_dokploy.deploy.abc import Health
 
@@ -26,7 +25,7 @@ class HttpHealth(Health):
             last = f"answered {status}" if status else "no answer"
 
             if attempt < ATTEMPTS - 1:
-                time.sleep(PAUSE)
+                dispatch.pause(PAUSE)
 
         return f"{url} {last} after {ATTEMPTS * PAUSE}s"
 
