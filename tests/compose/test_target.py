@@ -163,7 +163,6 @@ class ComposeCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         (self.root / "deploy").mkdir()
-        (self.root / "platform.toml").write_text('[project]\nname = "shop"\n')
         self.file = self.root / FILE
         self.file.write_text(COMPOSE)
         self.instance = Instance()
@@ -192,6 +191,7 @@ class ComposeCase(unittest.TestCase):
             next_version=tag.split("/v")[-1],
             tag=tag,
             env=settings,
+            configuration={"project": {"name": "shop"}},
             **extra,
         )
 

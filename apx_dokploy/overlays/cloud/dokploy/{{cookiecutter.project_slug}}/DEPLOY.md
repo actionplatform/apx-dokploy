@@ -23,7 +23,7 @@ Overlay `cloud/dokploy`. {% if cookiecutter.ci == "github" %}The CI builds the i
 {%- endif %}
 {% if cookiecutter.ci == "jenkins" %}
    The `Jenkinsfile` loads a shared pipeline library; it has to exist on the Jenkins server (Manage Jenkins → System → Global Trusted Pipeline Libraries) before the first build.
-{% endif %}3. `platform.toml`:
+{% endif %}3. The app's configuration on the platform:
 
 ```toml
 [deploy]

@@ -9,14 +9,14 @@ from action_platform.core.exception import DeployError
 from action_platform.core.release.tags import split_tag
 
 from apx_dokploy.client.settings import setting
-from apx_dokploy.deploy.spec import manifest_of, read_text
+from apx_dokploy.deploy.spec import read_text
 
 HEALTH_TIMEOUT = 300
 
 
 @dataclass(frozen=True)
 class ComposeOptions:
-    """What `[[deploy.targets]]` in platform.toml passes to the target."""
+    """What `[[deploy.targets]]` in the app's configuration passes to the target."""
 
     compose: str = ""
     project: str = ""
@@ -49,7 +49,7 @@ class ComposeSpec:
         tag = ctx.tag or f"v{ctx.next_version}"
         component, _ = split_tag(tag)
         name = options.compose or str(
-            manifest_of(ctx).get("project", {}).get("name") or ""
+            ctx.configuration.get("project", {}).get("name") or ""
         )
         ships_file = bool(options.file) and options.file_component == component
         text = read_text(ctx, options.file) if ships_file else None
