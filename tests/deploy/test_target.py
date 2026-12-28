@@ -7,6 +7,7 @@ from unittest import mock
 from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
 from action_platform.plugins.options import FileOptions
+from action_platform.runtime import dispatch
 
 from apx_dokploy.client.client import Dokploy
 from apx_dokploy.deploy import deployments, flow, health, registry
@@ -416,6 +417,67 @@ class DeployTest(TargetCase):
             c for c in self.fake.calls if c[1] == "application.saveDockerProvider"
         )
         self.assertIsNone(provider[2]["registryUrl"])
+
+
+class Journal:
+    def __init__(self):
+        self.runs = {}
+        self.stopping = False
+
+    def known(self, target):
+        return self.runs.get(target)
+
+    def started(self, target, run):
+        self.runs[target] = run
+
+    def wait(self, seconds):
+        return self.stopping
+
+
+class HandBackTest(TargetCase):
+    def setUp(self):
+        super().setUp()
+        self.journal = Journal()
+
+    def deploy(self, version="1.2.0"):
+        with dispatch.journal(self.journal):
+            return DokployTarget().deploy(self.ctx(version=version))
+
+    def asked(self):
+        return len([c for c in self.fake.calls if c[1] == "application.deploy"])
+
+    def test_a_stopping_worker_hands_the_deploy_back_and_the_next_one_follows_it(self):
+        self.fake.deploy_ends = "running"
+        self.journal.stopping = True
+
+        with self.assertRaises(dispatch.Suspended):
+            self.deploy()
+
+        self.journal.stopping = False
+
+        for project in self.fake.projects:
+            for environment in project["environments"]:
+                for app in environment["applications"]:
+                    app["applicationStatus"] = "done"
+
+        self.assertTrue(self.deploy().ok)
+        self.assertEqual(self.asked(), 1)
+
+    def test_a_failed_deploy_is_asked_for_again(self):
+        self.fake.deploy_ends = "error"
+
+        self.assertFalse(self.deploy().ok)
+
+        self.fake.deploy_ends = "done"
+
+        self.assertTrue(self.deploy().ok)
+        self.assertEqual(self.asked(), 2)
+
+    def test_another_version_is_asked_for(self):
+        self.deploy()
+        self.deploy("1.3.0")
+
+        self.assertEqual(self.asked(), 2)
 
 
 class SourceTest(TargetCase):

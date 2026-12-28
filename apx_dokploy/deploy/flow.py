@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from action_platform.core.context import DeployResult
 from action_platform.core.exception import DeployError
+from action_platform.runtime import dispatch
 from action_platform.runtime.logging import emit, logger
 
 from apx_dokploy.client.abc import Record
@@ -22,15 +23,36 @@ def warn_duplicates(parts: Parts, spec: Spec, app: Record) -> None:
         )
 
 
+def begin(parts: Parts, spec: Spec, app: Record, name: str) -> None:
+    """Ask for the deployment, unless an earlier attempt of this job already did: that one is followed."""
+    journal = dispatch.current()
+    entry = {"application": app["applicationId"], "version": spec.version}
+
+    if journal is not None and journal.known(name) == entry:
+        emit(f"dokploy: following the deployment of {spec.version} again")
+
+        return
+
+    parts.deployments.start(app, spec)
+
+    if journal is not None:
+        journal.started(name, entry)
+
+
 def settle(
-    parts: Parts, health: Health, spec: Spec, app: Record
+    parts: Parts, health: Health, spec: Spec, app: Record, name: str
 ) -> tuple[bool, str, str | None, str | None]:
     """Run the deployment and judge it: ok, final status, reason, url."""
     parts.domains.ensure(app, spec)
-    parts.deployments.start(app, spec)
+    begin(parts, spec, app, name)
 
     status = parts.deployments.wait(app)
     ok = status == "done"
+    journal = dispatch.current()
+
+    if not ok and journal is not None:
+        journal.started(name, {})
+
     reason = None if ok else parts.deployments.failure(app)
     url = parts.domains.url_of(app, spec.borrowed)
 
@@ -62,7 +84,7 @@ def ship(parts: Parts, health: Health, spec: Spec, name: str) -> DeployResult:
 
     warn_duplicates(parts, spec, app)
 
-    ok, status, reason, url = settle(parts, health, spec, app)
+    ok, status, reason, url = settle(parts, health, spec, app, name)
 
     if reason:
         emit(f"dokploy: {reason}")
