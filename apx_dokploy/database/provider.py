@@ -105,6 +105,16 @@ class DokployDatabaseProvider(DatabaseProvider):
 
         return replace(info, detail=self._redacted(info.detail, spec))
 
+    def narrow(self, spec: DatabaseSpec) -> DatabaseInfo | None:
+        """The public database closed to the addresses of `spec`; None for a private one or without addresses."""
+        if spec.access != "public" or not spec.sources:
+            return None
+
+        with self._failures(spec):
+            info = self._service(spec).narrow(spec)
+
+        return replace(info, detail=self._redacted(info.detail, spec))
+
     def delete(self, spec: DatabaseSpec) -> None:
         with self._failures(spec):
             self._service(spec).remove(spec)

@@ -447,6 +447,50 @@ class SourcesTest(PublicCase):
         self.assertEqual(self.fake.calls, [])
 
 
+class NarrowTest(PublicCase):
+    LIMITED = replace(PUBLIC, sources=("198.51.100.4/32",))
+
+    def test_an_early_database_is_closed_to_the_fixed_addresses(self):
+        info = self.provider.ensure(PUBLIC)
+        self.fake.calls.clear()
+
+        narrowed = self.provider.narrow(
+            replace(self.LIMITED, external_ref=info.external_ref)
+        )
+
+        self.assertEqual(narrowed, info)
+        self.assertEqual(self.written(), ["postgres.update", "postgres.deploy"])
+        self.assertNotIn("hostssl all all all", self.container(info))
+
+    def test_again_deploys_nothing(self):
+        self.provider.ensure(PUBLIC)
+        self.provider.narrow(self.LIMITED)
+        self.fake.calls.clear()
+
+        self.assertEqual(self.provider.narrow(self.LIMITED).state, "ready")
+        self.assertEqual(self.written(), [])
+
+    def test_a_missing_one_is_an_error_and_not_created(self):
+        self.assertEqual(self.provider.narrow(self.LIMITED).state, "error")
+        self.assertEqual(self.written(), [])
+
+    def test_other_credentials_are_left_alone(self):
+        self.provider.ensure(PUBLIC)
+        self.fake.calls.clear()
+
+        info = self.provider.narrow(replace(self.LIMITED, password="another-one"))
+
+        self.assertEqual(info.state, "error")
+        self.assertEqual(self.written(), [])
+
+    def test_a_private_one_or_no_address_closes_nothing(self):
+        self.assertIsNone(
+            self.provider.narrow(replace(SPEC, sources=("198.51.100.4/32",)))
+        )
+        self.assertIsNone(self.provider.narrow(PUBLIC))
+        self.assertEqual(self.fake.calls, [])
+
+
 class SecretsTest(PublicCase):
     def test_the_script_holds_no_credential(self):
         spec = replace(PUBLIC, name="n4me", username="us3r")
