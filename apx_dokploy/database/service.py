@@ -75,16 +75,25 @@ class PostgresService:
         record = self.find(spec)
 
         if record is None:
-            return DatabaseInfo(
-                external_ref=spec.external_ref,
-                state="error",
-                detail="the database does not exist in Dokploy",
-            )
+            return _missing(spec)
 
         if spec.access == "public" and not conflicts_of(record, spec):
             return self.publisher.status(record, spec)
 
         return info_of(record, spec)
+
+    def narrow(self, spec: DatabaseSpec) -> DatabaseInfo:
+        """The public database with the sources of `spec`, deployed again when they changed; a missing one is never created."""
+        blocks(spec.sources)
+        record = self.find(spec)
+
+        if record is None:
+            return _missing(spec)
+
+        if conflicts_of(record, spec):
+            return info_of(record, spec)
+
+        return self.publisher.ensure(read(self.api, record), spec)
 
     def remove(self, spec: DatabaseSpec) -> None:
         """Only the database referenced, never another of the same name; without a reference, the one of that name when it holds the spec's credentials."""
@@ -205,6 +214,14 @@ def app_name_of(spec: DatabaseSpec) -> str:
     name = re.sub(r"[^a-z0-9]+", "-", f"{spec.app}-{spec.scope}".lower())
 
     return f"{name[: APP_NAME_LENGTH - 3].strip('-')}-db"
+
+
+def _missing(spec: DatabaseSpec) -> DatabaseInfo:
+    return DatabaseInfo(
+        external_ref=spec.external_ref,
+        state="error",
+        detail="the database does not exist in Dokploy",
+    )
 
 
 def _server_of(record: Record) -> Record:
