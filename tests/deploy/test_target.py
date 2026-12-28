@@ -14,26 +14,18 @@ from apx_dokploy.deploy import deployments, flow, health, registry
 from apx_dokploy.deploy.target import DokployTarget
 from tests.fake import FakeDokploy
 
-MANIFEST = """
-[project]
-name = "shop"
-type = "web"
-language = "python"
-
-[source_host]
-kind = "github"
-repo = "Acme/Shop"
-
-[deploy]
-target = "dokploy"
-"""
+CONFIGURATION = {
+    "project": {"name": "shop", "type": "web", "language": "python"},
+    "source_host": {"kind": "github", "repo": "Acme/Shop"},
+    "deploy": {"target": "dokploy"},
+}
 
 
 class TargetCase(unittest.TestCase):
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        (self.root / "platform.toml").write_text(MANIFEST)
+        self.configuration = dict(CONFIGURATION)
         self.fake = FakeDokploy()
         self.addCleanup(self.tmp.cleanup)
         self._patch(
@@ -61,7 +53,13 @@ class TargetCase(unittest.TestCase):
     ):
         env = {"AP_DOKPLOY_URL": url, "AP_DOKPLOY_API_KEY": key} if key else {}
 
-        return Context(repo_root=self.root, stage=stage, next_version=version, env=env)
+        return Context(
+            repo_root=self.root,
+            stage=stage,
+            next_version=version,
+            env=env,
+            configuration=self.configuration,
+        )
 
 
 class ReadinessTest(TargetCase):
@@ -556,9 +554,7 @@ class SourceTest(TargetCase):
             DokployTarget(source={"provider": "docker"}).deploy(self.ctx())
 
     def test_a_source_without_a_repository_is_refused(self):
-        (self.root / "platform.toml").write_text(
-            MANIFEST.replace('kind = "github"', 'kind = "gitlab"')
-        )
+        self.configuration["source_host"] = {"kind": "gitlab", "repo": "Acme/Shop"}
 
         with self.assertRaises(DeployError):
             self.target().deploy(self.ctx())

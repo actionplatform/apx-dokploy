@@ -20,11 +20,13 @@ class LiveDokployTest(unittest.TestCase):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
-        (root / "platform.toml").write_text(
-            '[project]\nname = "live-check"\n\n[deploy]\ntarget = "dokploy"\n'
-        )
         self.target = DokployTarget(image=IMAGE, health="", port=8080)
-        self.ctx = Context(repo_root=root, stage="ci", next_version=VERSION)
+        self.ctx = Context(
+            repo_root=root,
+            stage="ci",
+            next_version=VERSION,
+            configuration={"project": {"name": "live-check"}},
+        )
 
     def test_two_deploys_keep_one_application_and_delete_clears_the_project(self):
         first = self.target.deploy(self.ctx)

@@ -1,9 +1,8 @@
-"""What one deploy call is about, resolved once from the target's options, `platform.toml` and the settings chain — no state kept between calls."""
+"""What one deploy call is about, resolved once from the target's options, the app's configuration and the settings chain — no state kept between calls."""
 
 from __future__ import annotations
 
 import re
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -14,7 +13,6 @@ from action_platform.plugins import machine_env
 
 from apx_dokploy.client.settings import setting
 
-MANIFEST = "platform.toml"
 DEFAULT_PORT = 8000
 EXPOSE = re.compile(r"^\s*EXPOSE\s+(\d+)", re.IGNORECASE | re.MULTILINE)
 
@@ -41,7 +39,9 @@ class Source:
     ssh_key_id: str | None = None
 
     @classmethod
-    def of(cls, raw: dict[str, Any], manifest: dict[str, Any], version: str) -> Source:
+    def of(
+        cls, raw: dict[str, Any], configuration: dict[str, Any], version: str
+    ) -> Source:
         provider = str(raw.get("provider") or "git")
 
         if provider != "git":
@@ -49,7 +49,7 @@ class Source:
                 f'dokploy source provider {provider!r} is not supported: use "git"'
             )
 
-        host = manifest.get("source_host", {})
+        host = configuration.get("source_host", {})
         repo = str(host.get("repo") or "")
         fallback = (
             f"https://github.com/{repo}.git"
@@ -114,7 +114,7 @@ class ProxyOptions:
 
 @dataclass(frozen=True)
 class Options:
-    """What `[deploy]` in platform.toml passes to the target."""
+    """What `[deploy]` in the app's configuration passes to the target."""
 
     url: str | None = None
     api_key: str | None = None
@@ -156,16 +156,16 @@ class Spec:
 
     @classmethod
     def of(cls, ctx: Context, options: Options) -> Spec:
-        manifest = manifest_of(ctx)
-        name = _name(ctx, manifest, options)
+        configuration = ctx.configuration
+        name = _name(ctx, options)
         stage = ctx.stage or "prod"
         project = options.project or _platform_project(ctx) or name
         home = options.project or name
         environment = options.environments.get(stage) or stage
-        repo = str(manifest.get("source_host", {}).get("repo") or "")
+        repo = str(configuration.get("source_host", {}).get("repo") or "")
         image = options.image or (f"ghcr.io/{repo.lower()}" if repo else None)
         source = (
-            Source.of(options.source, manifest, ctx.next_version)
+            Source.of(options.source, configuration, ctx.next_version)
             if options.source
             else None
         )
@@ -256,12 +256,6 @@ def read_text(ctx: Context, name: str) -> str | None:
     return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
-def manifest_of(ctx: Context) -> dict[str, Any]:
-    text = read_text(ctx, MANIFEST)
-
-    return tomllib.loads(text) if text else {}
-
-
 def exposed(ctx: Context, dockerfile: str) -> int | None:
     """The port the app's Dockerfile declares with its last `EXPOSE`, the one of the stage that runs; None without one."""
     found = EXPOSE.findall(read_text(ctx, dockerfile) or "")
@@ -285,10 +279,12 @@ def _platform_project(ctx: Context) -> str | None:
     return path[1].strip().lower().replace(" ", "-") or None
 
 
-def _name(ctx: Context, manifest: dict[str, Any], options: Options) -> str:
+def _name(ctx: Context, options: Options) -> str:
     """`[project] name`, else the app the platform deploys; never a directory's name, which on the platform is a temporary one."""
     path = _app_path(ctx)
-    found = manifest.get("project", {}).get("name") or (path[-1] if path else "")
+    found = ctx.configuration.get("project", {}).get("name") or (
+        path[-1] if path else ""
+    )
 
     if found:
         return str(found).strip().lower().replace(" ", "-")
@@ -297,6 +293,6 @@ def _name(ctx: Context, manifest: dict[str, Any], options: Options) -> str:
         return options.application
 
     raise DeployError(
-        "no name for the Dokploy project and application: set [project] name in platform.toml, "
+        "no name for the Dokploy project and application: set [project] name in the app's configuration, "
         "or the target's project and application options"
     )

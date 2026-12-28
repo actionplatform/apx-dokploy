@@ -62,7 +62,7 @@ The build never runs on the platform or on Dokploy. The overlay's workflow publi
 
 ## Configuration
 
-`platform.toml`:
+The app's configuration, which the platform keeps:
 
 ```toml
 [deploy]
@@ -87,7 +87,7 @@ LOG_LEVEL = "info"                       # over what it already has
 
 ### Domains added on the platform
 
-A domain added under **Services → Domains** needs nothing in `platform.toml`: every deploy to its scope is handed the hostname and binds it to the application, next to its own address.
+A domain added under **Services → Domains** needs nothing in the app's configuration: every deploy to its scope is handed the hostname and binds it to the application, next to its own address.
 
 1. The deploy creates the domain in Dokploy on the application's port, over plain HTTP, and answers it `pending` with the server's IP, which the platform writes as the hostname's record.
 2. The platform asks again a minute later, with backoff. Once Dokploy sees the hostname reach the server, the domain moves to HTTPS with a Let's Encrypt certificate and is answered `active`. These retries do not deploy the application again.
@@ -166,7 +166,7 @@ Plugin options (Plugins → Dokploy → Configure on the platform; on a machine,
 | Option | Environment | |
 |---|---|---|
 | `url` | `DOKPLOY_URL` | where the dashboard answers. Order on a machine: `[deploy]`, `AP_DOKPLOY_URL`, `DOKPLOY_URL`, the options file |
-| `api_key` | `DOKPLOY_API_KEY` | Settings → API Keys in Dokploy. Never in `platform.toml` |
+| `api_key` | `DOKPLOY_API_KEY` | Settings → API Keys in Dokploy. Never in the app's configuration |
 | `registry_username`, `registry_password` | `AP_DOKPLOY_REGISTRY_*` | only for a private image; a GitHub token with `read:packages` for ghcr.io. `dokploy/compose` asks the registry without them first |
 
 A deploy job carries the options as `AP_DOKPLOY_<KEY>`. None of them names the Dokploy project: it comes from the platform project of the app, which the job receives as `AP_APP=<org>/<project>/<app>`.
@@ -177,7 +177,7 @@ A deploy job carries the options as `AP_DOKPLOY_<KEY>`. None of them names the D
 |---|---|---|
 | project | the platform project of the app (the middle part of `AP_APP`) | `[deploy] project` |
 | environment | the scope name | `[deploy.environments]`: `<scope> = "<Dokploy environment>"` |
-| application | the app, `[project] name` of its `platform.toml` | `[deploy] application` |
+| application | the app, `[project] name` of its configuration | `[deploy] application` |
 
 - Apps of the same platform project land in the same Dokploy project, each with its own application per scope.
 - A scope without an entry in `[deploy.environments]` keeps its own name. A missing project or environment is created on the first deploy.
@@ -217,7 +217,7 @@ The `dokploy` database provider keeps an app's Postgres database on a Dokploy in
 - A database whose name, user or password in Dokploy differs from the platform's is answered as an error and left alone.
 - When Docker does not release the volume, `delete` fails and names it: remove that volume in Dokploy.
 - A database is `private` or `public` from its creation on. The platform picks private when every app of the scope is deployed to the same Dokploy, at the same url as the connection, and public otherwise.
-- The provider reads no `platform.toml`: `[deploy] project` and `[deploy.environments]` do not move the database. It stays reachable, since the network spans the projects of a server.
+- The provider reads nothing of the app's configuration: `[deploy] project` and `[deploy.environments]` do not move the database. It stays reachable, since the network spans the projects of a server.
 
 ### How the app reaches a private one
 
@@ -287,7 +287,7 @@ Tests never reach the network: `tests/fake.py` is a Dokploy in memory.
 |---|---|
 | `deploy/target.py` | `DokployTarget`: the core's `DeployTarget` contract, composing the parts below |
 | `deploy/flow.py` | the deploy sequence: provision, point at the version, wait, health, report |
-| `deploy/spec.py` | `Spec`: options, `platform.toml`, settings and the places an application may live, resolved once per call |
+| `deploy/spec.py` | `Spec`: options, the app's configuration, settings and the places an application may live, resolved once per call |
 | `deploy/registry.py` | `Registry`: whether an image tag was published |
 | `deploy/provision.py` | `Provisioner`: project → environment (scope) → application, found in the new place or the old one |
 | `deploy/deployments.py` | `Deployments`: point at the tag, deploy, wait, previous version |

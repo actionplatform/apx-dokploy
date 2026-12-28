@@ -29,7 +29,7 @@
 
 One Dokploy project per platform project, one Dokploy environment per scope (`ctx.stage`),
 one application per app inside it; `create` provisions what is missing. The API key never
-touches platform.toml: it is the plugin's `api_key` option (`AP_DOKPLOY_API_KEY` on
+touches the app's configuration: it is the plugin's `api_key` option (`AP_DOKPLOY_API_KEY` on
 a deploy job) or `DOKPLOY_API_KEY` on a machine.
 """
 
