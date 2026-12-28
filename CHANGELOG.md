@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.16.0 — 2026-12-28
+
+### Features
+- **database:** close early public databases to the app's fixed addresses (#132)
+
+### Chores
+- **deps:** bump the actions group across 1 directory with 4 updates (#92)
+
 ## v0.15.2 — 2026-12-28
 
 ### Bug Fixes
